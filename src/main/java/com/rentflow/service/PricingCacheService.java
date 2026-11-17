@@ -14,6 +14,7 @@ import org.springframework.data.redis.cache.RedisCache;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.SerializationException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,6 +70,7 @@ public class PricingCacheService {
 
     @Cacheable(cacheNames = CACHE_NAME, key = "#serialNumber")
     @Transactional(readOnly = true)
+    @PreAuthorize("@pricingAuthorizationPolicy.canRead()")
     public PricingCacheEntry get(String serialNumber) {
         databaseLoad("single", Map.of(PricingCacheLookupContext.readReason(observationRegistry), 1));
         return repository
@@ -77,6 +79,7 @@ public class PricingCacheService {
                 .orElseThrow(() -> new PricingNotFoundException(serialNumber));
     }
 
+    @PreAuthorize("@pricingAuthorizationPolicy.canRead()")
     public List<PricingCacheEntry> getBatch(List<String> serialNumbers) {
         batchSize.record(serialNumbers.size());
         RedisCache cache = (RedisCache) cacheManager.getCache(CACHE_NAME);

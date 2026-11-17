@@ -1,11 +1,13 @@
 # Pricing HTTP security tasks
 
-Status: Planned on 2026-11-14; implementation not requested or started.
+Status: Pricing T1–T3 implemented and locally verified on 2026-11-16; Common C1 pending.
+Dated evidence and cutover guidance: [implementation acceptance](implementation-acceptance.md).
 
 The user approved six policy decisions before these files were written. Each T task below is
-one safe commit under a future Pricing implementation request; C1 belongs to a separate Common
-request. Inbound enforcement and outbound authentication are one secured cutover, as required by
-the global Phase 3 plan. Do not land a dependency-only or unsecured intermediate production state.
+one safe commit; the Pricing implementation request was received on 2026-11-16.
+C1 belongs to a separate Common request. Inbound enforcement and outbound authentication are
+one secured cutover, as required by the global Phase 3 plan. Do not land a dependency-only or
+unsecured intermediate production state.
 
 Order: T1 -> T2 -> T3. C1 depends on T1 and T2 and can run alongside T3 after a separate Common
 request. Pricing local acceptance requires T3; real-provider/deployment acceptance additionally
@@ -15,7 +17,8 @@ not imply Common combined acceptance or completion of Reservation/production pha
 Every implementation task requires `mvn -B -ntp clean verify` with BUILD SUCCESS, without skip
 flags. If Spotless fails, run mvn spotless:apply and rerun the full lifecycle. Runtime/container
 changes also require scripts/container-smoke-test.sh with Container smoke verification passed.
-These are future implementation gates, not results claimed by this planning document.
+These definitions of done remain the acceptance gates. Actual dated Pricing results and the
+pending external Common gate are recorded in implementation-acceptance.md.
 
 ## T1 — Secure Pricing inbound operations and Inventory lookup together
 
@@ -42,8 +45,10 @@ of adding Compose service fixtures. No migrations or sibling-repository edits.
 - Signed HTTP tests accept the exact token contract and independently reject bad signature,
   unsupported algorithms, JOSE type omission/at+jwt, wrong payload type, issuer, audience,
   identity/timestamps and malformed own-role structure. Accept case-insensitive JWT header type,
-  scalar/array audiences and still-unexpired old iat. Test 30s timestamp boundaries. Test absent,
-  duplicate/combined/malformed and query/form-only credentials with the exact safe challenges.
+  scalar/array audiences and still-unexpired old iat. Accept signed numeric `sub: 42` after
+  Nimbus normalizes it to decoded subject `"42"`, while retaining missing/blank decoded-subject
+  rejection and every other authentication/authorization check. Test 30s timestamp boundaries.
+  Test absent, duplicate/combined/malformed and query/form-only credentials with the exact safe challenges.
   Authentication failures assert zero business/cache/database/token calls.
 - Tests start with valid configuration and unreachable providers, and fail startup on every
   missing/invalid issuer, JWKS/token URL, client identity/grant/secret and destination setting.

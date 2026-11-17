@@ -1,6 +1,6 @@
 # Pricing HTTP security requirements
 
-Status: Decisions agreed on 2026-11-14; specification only, implementation pending.
+Status: Decisions agreed on 2026-11-14; Pricing implemented and locally verified on 2026-11-16.
 
 ## Context
 
@@ -8,8 +8,8 @@ Pricing is Phase 3 of the [RentFlow security plan](../../../SECURITY_PLAN.md).
 [Common's security contract](../../../rent-flow-common/SECURITY_SPEC.md) owns Keycloak,
 issuer/audience definitions, identities and provider interoperability. Inventory already enforces
 its [security policy](../../../rent-flow-inventory/.specs/security/design.md), including
-Pricing's lookup-only machine permission. Pricing currently exposes seven unauthenticated HTTP
-operations and calls Inventory only when creating a price record.
+Pricing's lookup-only machine permission. Before this feature, Pricing exposed seven
+unauthenticated HTTP operations. Creation remains its only Inventory-dependent business operation.
 
 This feature adopts inbound JWT authorization and outbound Client Credentials together. It
 protects stored pricing data and privileged Inventory calls while retaining existing business,
@@ -24,7 +24,9 @@ As an API operator, I want Pricing to trust only the agreed issuer and access-to
 
 - **AC1.1 — Ubiquitous.** The Pricing service shall validate protected requests against the
   RS256 signature, required JOSE/payload types, exact issuer, `pricing-api` audience, identity,
-  timestamp and own-role structure rules in `design.md` §2 before business processing.
+  timestamp and own-role structure rules in `design.md` §2 before business processing, using
+  a required nonblank decoded subject and accepting Nimbus's numeric-to-string subject
+  normalization.
 - **AC1.2 — Unwanted.** If a protected request has missing, duplicate, malformed, expired,
   unverifiable or incompatible credentials, then the Pricing service shall return the generic
   401 contract in `design.md` §7 without business, cache, database or outbound token access.
@@ -153,8 +155,9 @@ As a maintainer, I want repeatable local evidence and an explicit Common handoff
 
 ## Out of scope
 
-- Implementation, dependency/configuration changes, realm updates and running-environment changes
-  in this planning request; all are future tasks requiring their own scoped implementation request.
+- Common realm updates, sibling-repository changes and running developer/production environment
+  changes; C1 requires its own Common-scoped request. Pricing implementation was authorized on
+  2026-11-16 after the original planning-only request.
 - New quote/calculation endpoints, customer-specific prices, customer mapping or ownership storage,
   idempotency ledgers, inbound machine callers and future Order registrations.
 - User-token forwarding, token exchange, trusted `X-User-*` headers, a browser frontend/BFF,
@@ -166,7 +169,8 @@ As a maintainer, I want repeatable local evidence and an explicit Common handoff
 
 ## Resolved questions
 
-All six decisions below were approved on 2026-11-14.
+The first six decisions were approved on 2026-11-14; subject normalization was approved on
+2026-11-17.
 
 1. **Customer reads.** CUSTOMER can use all four read operations; STAFF also administers prices.
    Explicit independent role composites are specified in `design.md` §3.
@@ -181,3 +185,7 @@ All six decisions below were approved on 2026-11-14.
 6. **Documentation exposure.** Anonymous docs are local-profile-only with PKCE; all business
    endpoints remain protected. Preserve Inventory's operational and metadata conventions.
    See `design.md` §8 and §9.
+7. **Subject normalization.** Validate the nonblank decoded `sub` rather than enforcing its
+   original JSON type. A signed token containing numeric `sub: 42` is accepted as subject
+   `"42"` when all other token and authorization checks pass. See `design.md` §2 and the
+   signed-token acceptance assertions in `tasks.md` T1.

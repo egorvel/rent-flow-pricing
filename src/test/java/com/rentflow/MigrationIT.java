@@ -168,6 +168,15 @@ class MigrationIT extends PostgresIntegrationTest {
                 .toArray(String[]::new);
 
         return new SpringApplicationBuilder(PricingApplication.class)
+                .profiles("test")
+                .properties(Map.of(
+                        "spring.security.oauth2.resourceserver.jwt.issuer-uri",
+                                com.rentflow.support.SignedJwtFixture.SHARED.issuer(),
+                        "spring.security.oauth2.resourceserver.jwt.jwk-set-uri",
+                                com.rentflow.support.SignedJwtFixture.SHARED.jwks(),
+                        "spring.security.oauth2.client.provider.keycloak.token-uri",
+                                com.rentflow.support.SignedJwtFixture.SHARED.tokenUri(),
+                        "spring.security.oauth2.client.registration.inventory.client-secret", "isolated-test-only"))
                 .web(WebApplicationType.NONE)
                 .run(arguments);
     }

@@ -1,14 +1,16 @@
 # Pricing HTTP security design
 
-Status: Decisions agreed on 2026-11-14; implementation pending.
+Status: Pricing implemented and locally verified on 2026-11-16; external Common C1 pending.
+See [implementation acceptance](implementation-acceptance.md).
 
 ## 1. Scope, baseline and architecture
 
 This implements `requirements.md` under the [global plan](../../../SECURITY_PLAN.md) and
 [Common contract](../../../rent-flow-common/SECURITY_SPEC.md), following the current
 [Inventory design](../../../rent-flow-inventory/.specs/security/design.md) and its config,
-converter, method-policy and documentation patterns. This request creates specifications only.
-No implementation or provider-policy change is authorized by creating these files.
+converter, method-policy and documentation patterns. The original planning request created these
+specifications; the user authorized Pricing implementation on 2026-11-16. Common provider-policy
+changes remain a separate C1 request.
 
 Baseline: Java 25, Spring Boot 4.1.0, Springdoc 3.0.3 and Resilience4j 2.4.0. The locally cached
 Boot 4.1.0 BOM manages Spring Security 7.1.0. Retain Boot-managed versions and existing HTTP
@@ -52,7 +54,8 @@ and get the bare Bearer challenge. An ignored query parameter never selects anot
 | Payload typ | Exactly Bearer; reject ID/refresh token shapes |
 | iss | Exact configured environment issuer, nonblank string |
 | aud | Nonempty string or array of nonempty strings containing pricing-api |
-| sub and azp | Required nonblank strings; preserve original types before default claim conversion |
+| sub | Required nonblank decoded string; accept Nimbus's numeric-to-string normalization, including numeric 42 becoming "42" |
+| azp | Required nonblank string; only approved client values authorize business access |
 | iat and exp | Required numeric timestamps, exp later than iat; iat no later than now + 30s |
 | Timestamp validation | Expiry and optional numeric nbf with exactly 30s skew; old iat alone does not expire an otherwise unexpired token |
 | Own role structure | resource_access, pricing-api entry and roles, when present, must have object/object/array-of-strings shapes; absent roles means zero permissions |
@@ -63,6 +66,14 @@ Do not use the type factory that permits a missing header or an issued-at valida
 old but unexpired tokens. Check required raw iat before default conversion can synthesize it,
 guard malformed claim types and normalize scalar aud safely. Preserve decoder signature policy
 and framework timestamp invariants rather than duplicating them in custom parsers.
+
+Subject validation applies after the supported decoder's claim conversion. Do not add an
+original-JSON type guard for `sub`: Nimbus's conversion of a numeric subject to a string is
+accepted compatibility behavior. A signed token containing `"sub": 42` may authenticate as
+subject `"42"`; missing or blank decoded subjects remain invalid. Pricing has no subject-based
+ownership rules, and permissions still require the approved `azp` and own-resource roles.
+This Pricing-side tolerance does not change Common's issuer configuration or grant policy.
+It does not relax audience validation: every audience entry must still be nonempty.
 
 Only `pricing:read`, `pricing:list`, `pricing:manage` from
 `resource_access["pricing-api"].roles` map to `PERM_` plus the exact role. Unknown string roles,
@@ -154,8 +165,8 @@ payloads, default one-hour TTL, non-renewing hits, batch 1–100 input validatio
 deduplication, unspecified result order, warming/missing behavior and PostgreSQL fallback.
 An authorization failure is never a cache miss and never enters PricingCacheErrorHandler.
 
-The current cache advisor uses HIGHEST_PRECEDENCE, which can return a warm value before a
-@PreAuthorize on PricingCacheService.get runs. Change only its explicit order to 300, after the
+Before this feature, the cache advisor used HIGHEST_PRECEDENCE, which could return a warm value
+before @PreAuthorize on PricingCacheService.get ran. Change only its explicit order to 300, after the
 standard @PreAuthorize advisor (200 in the resolved Security version) and before transaction
 advice (LOWEST_PRECEDENCE). Retain default method-security/transaction ordering. Verify actual
 advisor ordering with the resolved versions and behavior tests. This narrowly supersedes the

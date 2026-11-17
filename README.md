@@ -10,7 +10,7 @@ resource contains:
 - A fractional `longRentalDiscount` in `[0, 1)` with at most four fractional digits.
 - A non-negative, currency-agnostic security `deposit` with at most two fractional digits.
 
-The unauthenticated REST API supports create, retrieve, bounded list/sort, full replacement, and
+The bearer-authenticated REST API supports create, retrieve, bounded list/sort, full replacement, and
 permanent deletion. Rental-total calculation is intentionally outside this first service skeleton.
 
 ## Prerequisites
@@ -43,6 +43,11 @@ The executable application is produced at `target/pricing.jar`.
 
 ## Run Locally
 
+Complete the Security setup below first. Host execution uses the `local` profile and a protected
+config-tree file for the outbound client secret; it requires Common's existing Keycloak foundation.
+Run local Spring Boot commands with `SPRING_PROFILES_ACTIVE=local` and `SERVER_PORT=8081`.
+
+
 Start the local PostgreSQL and Redis dependencies:
 
 ```bash
@@ -69,6 +74,15 @@ docker compose down
 ```
 
 ## Run With Docker Compose
+
+Set `PRICING_ISSUER_URI`, `PRICING_JWKS_URI`, `PRICING_TOKEN_URI` and
+`PRICING_CLIENT_SECRET_FILE` as described below before running any Compose command. Compose
+uses the local profile by default. The canonical issuer must resolve to Common's Keycloak from
+both the host and Pricing container; connect the container to Common's existing application
+network or provide an appropriate host-gateway mapping. This repository does not start Keycloak
+or Inventory. Inventory-backed creation requires a reachable `INVENTORY_BASE_URL` and the Common
+policy handoff; local read-only smoke verification is independent of both services.
+
 
 Build and start Pricing with local PostgreSQL and Redis:
 
@@ -160,7 +174,7 @@ schema drift. Hibernate validates the schema but never creates or updates it.
 
 ## API Documentation and Health
 
-With the service running:
+With the service running in the explicit `local` profile (documentation is disabled otherwise):
 
 | Resource | URL |
 | --- | --- |
@@ -172,7 +186,7 @@ With the service running:
 
 Actuator exposes only health and Prometheus on a separate private listener, default `127.0.0.1:8086`
 for host execution. Compose binds that listener inside the container and leaves it unpublished;
-the application listener returns 404 for `/actuator/health` and `/actuator/prometheus`.
+the application listener denies `/actuator/health` and `/actuator/prometheus` with 401 without a token or 403 with a valid token. Other management routes return 403 without an authentication challenge.
 Both application probes hide component details. Liveness is independent of PostgreSQL;
 readiness returns HTTP `503` when the database is unavailable. Redis is excluded from both probe
 groups, so the service can start and remain ready while Redis is unavailable as long as
@@ -376,10 +390,16 @@ its container is recreated.
 
 ## API Examples
 
+Use local Swagger's Authorize action for interactive Code + PKCE calls. CLI examples assume your
+approved API tool has written a mode-0600 curl configuration file with its bearer header, whose
+path is in `PRICING_CURL_CONFIG`. Do not put token values into command arguments or shell history.
+Writes require staff permissions; all reads require customer or staff permissions.
+
+
 With a reachable Inventory service that contains `DRILL-001`, create pricing for that item:
 
 ```bash
-curl --fail-with-body --include \
+curl --config "$PRICING_CURL_CONFIG" --fail-with-body --include \
   --request POST 'http://localhost:8081/api/v1/pricing' \
   --header 'Content-Type: application/json' \
   --data '{
@@ -395,14 +415,14 @@ curl --fail-with-body --include \
 Retrieve it authoritatively by its case-sensitive serial number:
 
 ```bash
-curl --fail-with-body \
+curl --config "$PRICING_CURL_CONFIG" --fail-with-body \
   'http://localhost:8081/api/v1/pricing/DRILL-001'
 ```
 
 Retrieve it through the one-hour cache for a high-volume read path:
 
 ```bash
-curl --fail-with-body \
+curl --config "$PRICING_CURL_CONFIG" --fail-with-body \
   'http://localhost:8081/api/v1/pricing/DRILL-001/cached'
 ```
 
@@ -410,7 +430,7 @@ Retrieve several prices through those same per-serial cache entries (after creat
 for each serial):
 
 ```bash
-curl --fail-with-body \
+curl --config "$PRICING_CURL_CONFIG" --fail-with-body \
   --request POST 'http://localhost:8081/api/v1/pricing/batch/cached' \
   --header 'Content-Type: application/json' \
   --data '["DRILL-001", "SAW-002", "DRILL-001"]'
@@ -420,14 +440,14 @@ Request the first ten resources ordered by descending daily price. Non-serial so
 `serialNumber ASC` as a deterministic tie-breaker:
 
 ```bash
-curl --fail-with-body \
+curl --config "$PRICING_CURL_CONFIG" --fail-with-body \
   'http://localhost:8081/api/v1/pricing?page=0&size=10&sort=price&direction=desc'
 ```
 
 Fully replace its mutable pricing terms. The body serial number must exactly match the path:
 
 ```bash
-curl --fail-with-body \
+curl --config "$PRICING_CURL_CONFIG" --fail-with-body \
   --request PUT 'http://localhost:8081/api/v1/pricing/DRILL-001' \
   --header 'Content-Type: application/json' \
   --data '{
@@ -443,12 +463,104 @@ curl --fail-with-body \
 Permanently delete it:
 
 ```bash
-curl --fail-with-body \
+curl --config "$PRICING_CURL_CONFIG" --fail-with-body \
   --request DELETE \
   --output /dev/null \
   --write-out '%{http_code}\n' \
   'http://localhost:8081/api/v1/pricing/DRILL-001'
 ```
+
+## Security setup
+
+Pricing validates Common's access-token contract with audience `pricing-api`, RS256, the exact
+configured issuer, required Keycloak JWT/Bearer types and 30-second clock skew. Only
+`pricing-swagger` and `rentflow-pkce-check` can call Pricing business operations initially.
+CUSTOMER and STAFF are provider composites; Pricing checks explicit client permissions:
+
+| Operation | Required permission |
+| --- | --- |
+| Direct single GET, cached single GET, cached batch POST | `pricing:read` |
+| Paginated collection GET | `pricing:list` |
+| Create POST, replacement PUT, DELETE | `pricing:manage` |
+
+CUSTOMER receives read/list; STAFF receives read/list/manage independently. Manage does not
+imply read/list. Unknown routes, HEAD/OPTIONS and accidental machine overgrants are denied.
+Authorization runs before body validation and cache access, including warm-cache service calls.
+Shared cache keys, Redis fallback and eviction after successful commit remain intact.
+
+Common owns provider provisioning. Its Pricing human-role handoff (C1) must be applied before
+real users can use these permissions; empty-role tokens receive 403. See the scoped checklist
+in [.specs/security/design.md](.specs/security/design.md) and the
+[acceptance/cutover record](.specs/security/implementation-acceptance.md). Pricing never adds
+human grants to its machine client or forwards a customer's bearer token downstream.
+
+For local execution add `127.0.0.1 auth.rentflow.test` to the host's name resolution as prescribed
+by Common. Use these nonsecret endpoint settings for Compose:
+
+```bash
+export PRICING_ISSUER_URI=http://auth.rentflow.test:8180/realms/rentflow-local
+export PRICING_JWKS_URI="$PRICING_ISSUER_URI/protocol/openid-connect/certs"
+export PRICING_TOKEN_URI="$PRICING_ISSUER_URI/protocol/openid-connect/token"
+export PRICING_CLIENT_SECRET_FILE=/path/to/rent-flow-common/.secrets/security/pricing-service-client-secret
+```
+
+Only Pricing receives that existing secret. Compose mounts it at the standard Spring config-tree
+property filename; there is no default secret. Ensure the file's named ACL permits UID 10001 to
+read it (`setfacl --modify user:10001:r "$PRICING_CLIENT_SECRET_FILE"`) while other host users
+cannot access it; do not make it world-readable. Mounting a mode-0600 host-owned file alone does
+not grant the container's UID read permission. Never print secret-bearing Compose/config dumps.
+
+For an IDE or host process, create a user-owned 0700 `.secrets/ide/` directory containing a 0600 file
+named `spring.security.oauth2.client.registration.inventory.client-secret`, delivered through the
+approved secret workflow (a symlink to your existing protected recipient file also works). The
+local profile automatically imports this directory relative to the process working directory;
+use the Pricing repository root as the IDEA runner's working directory. Set:
+
+```bash
+export SPRING_PROFILES_ACTIVE=local
+export SERVER_PORT=8081
+```
+
+No `SPRING_CONFIG_IMPORT` variable is needed for this default layout. For a different secret
+directory, set `SPRING_CONFIG_IMPORT=optional:configtree:/absolute/path/to/private-config-tree/`.
+The base configuration retains `/run/secrets/` for container file delivery.
+
+The local profile supplies Common's local URLs, enables both documentation generators, and uses
+`pricing-swagger` with Code + S256 PKCE, `openid` and authorization persistence disabled. Common's
+exact callback is `http://localhost:8081/swagger-ui/oauth2-redirect.html`; its allowed web origin
+is `http://localhost:8081`. An origin/port change needs a provider registration update. Swagger
+has no client secret. Deployed configurations must not activate local, must use explicit
+HTTPS issuer/JWKS/token/Inventory URLs and must import the required credential file. No profile
+bypasses authentication. Standard Boot trusted-proxy handling belongs to deployment.
+
+The API returns safe 401/403 Problem Details with Bearer challenges, without login redirects,
+sessions or API CORS allowances. Private management ignores bearer headers and returns generic
+403 without challenges for disallowed routes. The native public GET
+`/.well-known/oauth-protected-resource` (including framework path variants) advertises the
+request-derived resource URL, trusted issuer, header bearer support and no certificate-bound
+tokens. It remains public with invalid bearer headers and during provider outage. Its resource
+URL is distinct from the `pricing-api` JWT audience.
+
+Only creation calls Inventory. Its dedicated client obtains Client Credentials as
+`pricing-service`, with exactly `inventory-api`/`inventory:read`, and caches the authorized
+client per process under a stable application principal. It renews near expiry with 30s skew.
+Token acquisition uses bounded 2s connect/read waits without retries; resource calls retain
+existing bounded resilience. Inventory 401 evicts the token and fails this request; the next
+lookup reacquires. Inventory 403 retains the token and never triggers renewal. Neither causes
+an immediate retry or replay of creation. Provider credential failures, invalid token responses
+and Inventory 401/403 become generic 502; token-server network/429/5xx failures become generic
+503, with no customer authentication challenge, price write or cache eviction. Local reads,
+list, replace/delete do not acquire an Inventory token. Redis remains optional; unavailable
+identity keys/tokens fail closed rather than producing fallback authorization.
+
+Provider access tokens last 300 seconds. Logout, role removal or account disabling can leave an
+issued JWT valid for its remaining lifetime plus 30s skew. Rotation uses Common's explicit
+`rotate-client pricing-service` operation and a Pricing recipient restart; existing access
+tokens keep their expiry. Missing/invalid required configuration fails startup, but valid
+configuration allows startup while Keycloak is unreachable. Keycloak, Inventory and Redis are
+not readiness dependencies. Credentials and raw provider errors are excluded from ordinary
+logs/traces; security counters add only bounded reason/surface or reason/dependency labels to
+the existing standard service/environment labels. These diagnostics are not a durable audit log.
 
 ## Verification
 
@@ -483,6 +595,12 @@ Run the local container smoke test with:
 ./scripts/container-smoke-test.sh
 ```
 
-The smoke test starts Pricing, PostgreSQL, and Redis; checks liveness, readiness, and basic
-read-only Pricing responses and private management isolation; then removes its isolated containers and volume. Cross-service
-creation and persistence workflows are exercised in the Common repository.
+The smoke test requires Linux, Java 25, Maven Wrapper network/cache access, Docker Compose, curl
+and `setfacl`. It starts only Pricing, PostgreSQL and Redis as application services. A host-side
+fixture signs fresh test tokens and serves public JWKS; it never uses a developer realm. Private
+temporary files deliver the bearer header and ephemeral client credential. A named UID-10001 ACL
+keeps the credential readable by the production non-root container without granting other users
+access. The script chooses an ephemeral application port by default and removes its own project,
+volumes, signing process and files on exit. `PRICING_SMOKE_FAIL_AFTER_START=1` deliberately fails
+after the checks to exercise teardown. Cross-service creation, real PKCE and actual provider
+interoperability belong to Common's C1 handoff.

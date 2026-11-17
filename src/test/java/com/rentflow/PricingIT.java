@@ -23,7 +23,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.rentflow.model.Pricing;
@@ -74,7 +73,7 @@ class PricingIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void createsAndRetrievesPricingWithoutCredentials() throws Exception {
+    void createsAndRetrievesPricingWithStaffCredentials() throws Exception {
         mockMvc.perform(post("/api/v1/pricing")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(validRequest("DRILL-001")))
@@ -563,21 +562,12 @@ class PricingIT extends PostgresIntegrationTest {
                 "/api/v1/pricing/DRILL-001/cached",
                 "NOT_ACCEPTABLE");
 
-        MvcResult patchResult = expectProblem(
-                        mockMvc.perform(patch("/api/v1/pricing/DRILL-001")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(validRequest("DRILL-001"))),
-                        HttpStatus.METHOD_NOT_ALLOWED,
-                        "urn:rentflow:problem:method-not-allowed",
-                        "Method not allowed",
-                        "The HTTP method is not supported for this resource.",
-                        "/api/v1/pricing/DRILL-001",
-                        "METHOD_NOT_ALLOWED")
-                .andReturn();
-        assertThat(patchResult.getResponse().getHeader(HttpHeaders.ALLOW))
-                .contains("GET")
-                .contains("PUT")
-                .contains("DELETE");
+        mockMvc.perform(patch("/api/v1/pricing/DRILL-001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validRequest("DRILL-001")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                .andExpect(header().doesNotExist(HttpHeaders.ALLOW));
     }
 
     @Test
@@ -607,7 +597,7 @@ class PricingIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void everyPricingOperationIsReachableWithoutCredentials() throws Exception {
+    void everyPricingOperationIsReachableWithStaffCredentials() throws Exception {
         mockMvc.perform(post("/api/v1/pricing")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(validRequest("NOAUTH-001")))
@@ -763,12 +753,12 @@ class PricingIT extends PostgresIntegrationTest {
     private void expectResourceNotFound(String path) throws Exception {
         expectProblem(
                 mockMvc.perform(get(path)),
-                HttpStatus.NOT_FOUND,
-                "urn:rentflow:problem:resource-not-found",
-                "Resource not found",
-                "The requested resource was not found.",
+                HttpStatus.FORBIDDEN,
+                "urn:rentflow:problem:access-denied",
+                "Access denied",
+                "This operation is not permitted.",
                 path,
-                "RESOURCE_NOT_FOUND");
+                "ACCESS_DENIED");
     }
 
     private String validRequest(String serialNumber) {

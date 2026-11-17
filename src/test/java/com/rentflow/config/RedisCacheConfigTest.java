@@ -177,11 +177,11 @@ class RedisCacheConfigTest {
     }
 
     @Test
-    void enablesCachingAtHighestPrecedence() {
+    void ordersCachingAfterAuthorizationButBeforeTransactionCommit() {
         EnableCaching enableCaching = RedisCacheConfig.class.getAnnotation(EnableCaching.class);
 
         assertThat(enableCaching).isNotNull();
-        assertThat(enableCaching.order()).isEqualTo(Ordered.HIGHEST_PRECEDENCE);
+        assertThat(enableCaching.order()).isGreaterThan(200).isLessThan(Ordered.LOWEST_PRECEDENCE);
     }
 
     private ApplicationContextRunner contextRunner(RedisConnectionFactory connectionFactory) {

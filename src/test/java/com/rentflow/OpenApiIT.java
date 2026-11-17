@@ -36,7 +36,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = {"spring.profiles.active=local,test"})
+@org.springframework.test.context.ActiveProfiles({"local", "test"})
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class OpenApiIT extends PostgresIntegrationTest {
@@ -61,6 +62,26 @@ class OpenApiIT extends PostgresIntegrationTest {
 
     private JsonNode document;
 
+    @Test
+    void exposesLocalPkceWithoutSecretsOrPersistentAuthorization() throws Exception {
+        mockMvc.perform(get("/v3/api-docs/swagger-config"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                                "$.persistAuthorization")
+                        .value(false));
+        String initializer = mockMvc.perform(get("/swagger-ui/swagger-initializer.js"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(initializer)
+                .contains("pricing-swagger", "usePkceWithAuthorizationCodeGrant", "openid")
+                .doesNotContain("clientSecret");
+        assertThat(document.at("/components/securitySchemes/pricingOidc/flows/authorizationCode/tokenUrl")
+                        .asString())
+                .isEqualTo(com.rentflow.support.SignedJwtFixture.SHARED.tokenUri());
+    }
+
     @BeforeEach
     void loadOpenApiDocument() throws Exception {
         MockHttpServletResponse response = mockMvc.perform(get("/v3/api-docs"))
@@ -72,7 +93,7 @@ class OpenApiIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void exposesOnlyTheSevenUnauthenticatedPricingOperations() {
+    void exposesOnlyTheSevenSecuredPricingOperations() {
         assertThat(document.path("openapi").asString()).startsWith("3.");
         assertThat(document.at("/info/title").asString()).isEqualTo("RentFlow Pricing API");
         assertThat(document.at("/info/version").asString()).isEqualTo("v1");
@@ -117,12 +138,21 @@ class OpenApiIT extends PostgresIntegrationTest {
         assertThat(names(paths))
                 .noneMatch(path -> path.startsWith("/actuator") || path.equals("/livez") || path.equals("/readyz"));
 
-        assertThat(document.has("security")).isFalse();
-        assertThat(document.at("/components/securitySchemes").isMissingNode()
-                        || document.at("/components/securitySchemes").isEmpty())
-                .isTrue();
+        assertThat(document.at("/components/securitySchemes/bearerJwt/scheme").asString())
+                .isEqualTo("bearer");
+        assertThat(document.at("/components/securitySchemes/pricingOidc/flows/authorizationCode/authorizationUrl")
+                        .asString())
+                .isEqualTo(com.rentflow.support.SignedJwtFixture.SHARED.issuer() + "/protocol/openid-connect/auth");
         for (JsonNode operation : operations()) {
-            assertThat(operation.has("security")).isFalse();
+            assertThat(operation.path("security").size()).isEqualTo(2);
+            assertThat(operation.path("security").get(0).path("bearerJwt").isEmpty())
+                    .isTrue();
+            assertThat(operation.path("security").get(1).path("pricingOidc").isEmpty())
+                    .isTrue();
+            assertThat(operation.path("responses").has("401")).isTrue();
+            assertThat(operation.path("responses").has("403")).isTrue();
+            assertThat(operation.path("description").asString())
+                    .contains("pricing:", "pricing-swagger", "rentflow-pkce-check");
         }
     }
 
@@ -439,7 +469,9 @@ class OpenApiIT extends PostgresIntegrationTest {
     }
 
     private void assertResponseCodes(JsonNode operation, String... responseCodes) {
-        assertThat(names(operation.path("responses"))).containsExactlyInAnyOrder(responseCodes);
+        Set<String> expected = new LinkedHashSet<>(List.of(responseCodes));
+        expected.addAll(List.of("401", "403"));
+        assertThat(names(operation.path("responses"))).containsExactlyInAnyOrderElementsOf(expected);
     }
 
     private void assertResponseSchema(JsonNode operation, String status, String mediaType, String schemaName) {

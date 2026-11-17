@@ -72,7 +72,7 @@ class ArchitectureTest {
                 .whereLayer("Model")
                 .mayNotAccessAnyLayer()
                 .whereLayer("Config")
-                .mayOnlyAccessLayers("Dto", "Service", "Model")
+                .mayOnlyAccessLayers("Dto", "Service", "Model", "Converter")
                 .whereLayer("Util")
                 .mayNotAccessAnyLayer()
                 .check(PRODUCTION_CLASSES);
@@ -180,8 +180,10 @@ class ArchitectureTest {
     }
 
     @Test
-    void applicationCodeDoesNotDependOnSpringSecurity() {
+    void persistenceAndDataTypesDoNotDependOnSpringSecurity() {
         noClasses()
+                .that()
+                .resideInAnyPackage("..model..", "..repository..", "..dto..", "..util..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage("org.springframework.security..")

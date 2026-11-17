@@ -63,7 +63,10 @@ public class PricingController {
         this.converter = converter;
     }
 
-    @Operation(operationId = "createPricing", summary = "Create pricing")
+    @Operation(
+            operationId = "createPricing",
+            description = "Requires pricing:manage through pricing-swagger or rentflow-pkce-check.",
+            summary = "Create pricing")
     @ApiResponses({
         @ApiResponse(
                 responseCode = "201",
@@ -147,7 +150,10 @@ public class PricingController {
         return ResponseEntity.created(location).body(response);
     }
 
-    @Operation(operationId = "getPricing", summary = "Retrieve pricing")
+    @Operation(
+            operationId = "getPricing",
+            description = "Requires pricing:read through pricing-swagger or rentflow-pkce-check.",
+            summary = "Retrieve pricing")
     @ApiResponses({
         @ApiResponse(
                 responseCode = "200",
@@ -199,7 +205,8 @@ public class PricingController {
     @Operation(
             operationId = "getCachedPricing",
             summary = "Retrieve cached pricing",
-            description = "May return a Redis-cached representation within the configured freshness window.")
+            description =
+                    "Requires pricing:read through pricing-swagger or rentflow-pkce-check. May return a Redis-cached representation within the configured freshness window.")
     @ApiResponses({
         @ApiResponse(
                 responseCode = "200",
@@ -251,8 +258,9 @@ public class PricingController {
     @Operation(
             operationId = "getCachedPricingBatch",
             summary = "Retrieve cached pricing for a batch",
-            description = "Uses bulk reads over the existing per-serial cache; duplicates are removed case-sensitively."
-                    + " Response order is unspecified. Any missing serial produces a 404 without a partial list.")
+            description =
+                    "Requires pricing:read through pricing-swagger or rentflow-pkce-check. Uses bulk reads over the existing per-serial cache; duplicates are removed case-sensitively."
+                            + " Response order is unspecified. Any missing serial produces a 404 without a partial list.")
     @ApiResponses({
         @ApiResponse(
                 responseCode = "200",
@@ -324,7 +332,10 @@ public class PricingController {
                 .toList();
     }
 
-    @Operation(operationId = "replacePricing", summary = "Fully replace pricing")
+    @Operation(
+            operationId = "replacePricing",
+            description = "Requires pricing:manage through pricing-swagger or rentflow-pkce-check.",
+            summary = "Fully replace pricing")
     @ApiResponses({
         @ApiResponse(
                 responseCode = "200",
@@ -388,7 +399,10 @@ public class PricingController {
         return converter.toResponse(service.replace(converter.toModel(request)));
     }
 
-    @Operation(operationId = "deletePricing", summary = "Permanently delete pricing")
+    @Operation(
+            operationId = "deletePricing",
+            description = "Requires pricing:manage through pricing-swagger or rentflow-pkce-check.",
+            summary = "Permanently delete pricing")
     @ApiResponses({
         @ApiResponse(responseCode = "204", description = "Pricing permanently deleted."),
         @ApiResponse(
@@ -425,7 +439,10 @@ public class PricingController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(operationId = "listPricing", summary = "List and sort pricing")
+    @Operation(
+            operationId = "listPricing",
+            description = "Requires pricing:list through pricing-swagger or rentflow-pkce-check.",
+            summary = "List and sort pricing")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Bounded pricing page returned."),
         @ApiResponse(

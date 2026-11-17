@@ -147,10 +147,10 @@ class ObservabilityIT extends PostgresIntegrationTest {
     @Test
     void isolatesManagementAndPreservesApplicationProbesAndExistingMeters() throws Exception {
         assertThat(get("local.server.port", "/actuator/prometheus").statusCode())
-                .isEqualTo(404);
-        assertThat(get("local.server.port", "/actuator/health").statusCode()).isEqualTo(404);
+                .isEqualTo(403);
+        assertThat(get("local.server.port", "/actuator/health").statusCode()).isEqualTo(403);
         for (String path : new String[] {"/actuator/env", "/actuator/metrics", "/actuator/configprops"}) {
-            assertThat(get("local.management.port", path).statusCode()).isEqualTo(404);
+            assertThat(get("local.management.port", path).statusCode()).isEqualTo(403);
         }
         assertThat(get("local.server.port", "/livez").body()).isEqualTo("{\"status\":\"UP\"}");
         assertThat(get("local.server.port", "/readyz").body()).isEqualTo("{\"status\":\"UP\"}");
@@ -207,7 +207,7 @@ class ObservabilityIT extends PostgresIntegrationTest {
             HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/pricing/"
                             + serial + "/cached?private=synthetic-query-value"))
                     .header("traceparent", "00-" + traceId + "-2222222222222222-01")
-                    .header("Authorization", "Bearer synthetic-header-value")
+                    .header("Authorization", "Bearer " + com.rentflow.support.SignedJwtFixture.SHARED.staff())
                     .header("Cookie", "synthetic-cookie-value")
                     .header("baggage", "private=synthetic-baggage-value")
                     .GET()
@@ -268,6 +268,7 @@ class ObservabilityIT extends PostgresIntegrationTest {
         try (HttpClient client = HttpClient.newHttpClient()) {
             HttpRequest request = HttpRequest.newBuilder(
                             URI.create("http://127.0.0.1:" + port + "/api/v1/pricing/batch/cached"))
+                    .header("Authorization", "Bearer " + com.rentflow.support.SignedJwtFixture.SHARED.staff())
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString("[\"" + serial + "\"]"))
                     .build();
@@ -288,6 +289,7 @@ class ObservabilityIT extends PostgresIntegrationTest {
             SPANS.reset();
             HttpRequest deletion = HttpRequest.newBuilder(
                             URI.create("http://127.0.0.1:" + port + "/api/v1/pricing/" + serial))
+                    .header("Authorization", "Bearer " + com.rentflow.support.SignedJwtFixture.SHARED.staff())
                     .DELETE()
                     .build();
             assertThat(client.send(deletion, HttpResponse.BodyHandlers.ofString())
@@ -357,6 +359,7 @@ class ObservabilityIT extends PostgresIntegrationTest {
         try (EcsLogCapture logs = new EcsLogCapture("com.rentflow");
                 HttpClient client = HttpClient.newHttpClient()) {
             HttpRequest creation = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/pricing"))
+                    .header("Authorization", "Bearer " + com.rentflow.support.SignedJwtFixture.SHARED.staff())
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
@@ -368,14 +371,17 @@ class ObservabilityIT extends PostgresIntegrationTest {
                     .isEqualTo(409);
             HttpRequest replacement = HttpRequest.newBuilder(
                             URI.create("http://127.0.0.1:" + port + "/api/v1/pricing/TRACE-WRITE"))
+                    .header("Authorization", "Bearer " + com.rentflow.support.SignedJwtFixture.SHARED.staff())
                     .header("Content-Type", "application/json")
                     .PUT(HttpRequest.BodyPublishers.ofString(body))
                     .build();
             assertThat(client.send(replacement, HttpResponse.BodyHandlers.ofString())
                             .statusCode())
                     .isEqualTo(200);
-            HttpRequest deletion =
-                    HttpRequest.newBuilder(replacement.uri()).DELETE().build();
+            HttpRequest deletion = HttpRequest.newBuilder(replacement.uri())
+                    .header("Authorization", "Bearer " + com.rentflow.support.SignedJwtFixture.SHARED.staff())
+                    .DELETE()
+                    .build();
             assertThat(client.send(deletion, HttpResponse.BodyHandlers.ofString())
                             .statusCode())
                     .isEqualTo(204);
@@ -394,6 +400,7 @@ class ObservabilityIT extends PostgresIntegrationTest {
         try (HttpClient client = HttpClient.newHttpClient()) {
             return client.send(
                     HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                            .header("Authorization", "Bearer " + com.rentflow.support.SignedJwtFixture.SHARED.staff())
                             .timeout(Duration.ofSeconds(5))
                             .GET()
                             .build(),

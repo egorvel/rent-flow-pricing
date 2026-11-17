@@ -180,6 +180,7 @@ class ObservabilityExporterUnavailableIT extends PostgresIntegrationTest {
         int port = environment.getRequiredProperty("local.server.port", Integer.class);
         // Shorter than the unchanged 2s exporter timeout: synchronous delivery would fail this bound.
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("Authorization", "Bearer " + com.rentflow.support.SignedJwtFixture.SHARED.staff())
                 .timeout(Duration.ofSeconds(1))
                 .header("Content-Type", "application/json")
                 .method(

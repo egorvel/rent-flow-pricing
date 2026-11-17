@@ -7,3 +7,6 @@ target/
 .env
 *.log
 .specs/**/eval-reports/
+
+# Local credential delivery must stay out of source control and image build contexts.
+.secrets/

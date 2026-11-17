@@ -43,12 +43,19 @@ services:
       TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
       SPRING_DATASOURCE_USERNAME: ${PRICING_DB_USER:-pricing}
       SPRING_DATASOURCE_PASSWORD: ${PRICING_DB_PASSWORD:-pricing-local}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${PRICING_ISSUER_URI:?Set PRICING_ISSUER_URI}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${PRICING_JWKS_URI:?Set PRICING_JWKS_URI}
+      SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_TOKEN_URI: ${PRICING_TOKEN_URI:?Set PRICING_TOKEN_URI}
       INVENTORY_BASE_URL: ${INVENTORY_BASE_URL:-http://inventory}
       REDIS_HOST: rentflow-redis
       REDIS_PORT: 6379
       REDIS_CONNECT_TIMEOUT: ${REDIS_CONNECT_TIMEOUT:-500ms}
       REDIS_COMMAND_TIMEOUT: ${REDIS_COMMAND_TIMEOUT:-200ms}
       PRICING_CACHE_TTL: ${PRICING_CACHE_TTL:-1h}
+    secrets:
+      - source: pricing_oauth
+        target: spring.security.oauth2.client.registration.inventory.client-secret
     depends_on:
       rentflow-postgres:
         condition: service_healthy
@@ -57,3 +64,7 @@ services:
 
 volumes:
   rentflow-postgres-data:
+
+secrets:
+  pricing_oauth:
+    file: ${PRICING_CLIENT_SECRET_FILE:?Set PRICING_CLIENT_SECRET_FILE to a protected credential file}

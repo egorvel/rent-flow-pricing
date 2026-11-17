@@ -8,6 +8,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +38,7 @@ public class PricingService {
     }
 
     @CacheEvict(cacheNames = PricingCacheService.CACHE_NAME, key = "#pricing.serialNumber")
+    @PreAuthorize("@pricingAuthorizationPolicy.canManage()")
     public Pricing create(Pricing pricing) {
         if (repository.existsById(pricing.getSerialNumber())) {
             throw new PricingAlreadyExistsException(pricing.getSerialNumber());
@@ -52,20 +54,24 @@ public class PricingService {
     }
 
     @Transactional(readOnly = true)
+    @PreAuthorize("@pricingAuthorizationPolicy.canRead()")
     public Pricing get(String serialNumber) {
         return repository.findById(serialNumber).orElseThrow(() -> new PricingNotFoundException(serialNumber));
     }
 
+    @PreAuthorize("@pricingAuthorizationPolicy.canRead()")
     public PricingCacheEntry getCached(String serialNumber) {
         return PricingCacheLookupContext.observe(observationRegistry, "single", () -> cacheService.get(serialNumber));
     }
 
+    @PreAuthorize("@pricingAuthorizationPolicy.canRead()")
     public List<PricingCacheEntry> getCachedBatch(List<String> serialNumbers) {
         return PricingCacheLookupContext.observe(
                 observationRegistry, "batch", () -> cacheService.getBatch(serialNumbers));
     }
 
     @Transactional(readOnly = true)
+    @PreAuthorize("@pricingAuthorizationPolicy.canList()")
     public Page<Pricing> list(int page, int size, PricingSortField sortField, Sort.Direction direction) {
         List<Sort.Order> orders = new ArrayList<>();
         orders.add(new Sort.Order(direction, sortField.property()));
@@ -77,6 +83,7 @@ public class PricingService {
 
     @CacheEvict(cacheNames = PricingCacheService.CACHE_NAME, key = "#replacement.serialNumber")
     @Transactional
+    @PreAuthorize("@pricingAuthorizationPolicy.canManage()")
     public Pricing replace(Pricing replacement) {
         Pricing pricing = repository
                 .findById(replacement.getSerialNumber())
@@ -87,6 +94,7 @@ public class PricingService {
 
     @CacheEvict(cacheNames = PricingCacheService.CACHE_NAME, key = "#serialNumber")
     @Transactional
+    @PreAuthorize("@pricingAuthorizationPolicy.canManage()")
     public void delete(String serialNumber) {
         Pricing pricing =
                 repository.findById(serialNumber).orElseThrow(() -> new PricingNotFoundException(serialNumber));

@@ -17,3 +17,6 @@ docker
 scripts
 README.md
 AGENTS.md
+
+# Local credential delivery must stay out of source control and image build contexts.
+.secrets/

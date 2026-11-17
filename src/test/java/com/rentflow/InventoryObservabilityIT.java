@@ -289,6 +289,7 @@ class InventoryObservabilityIT extends PostgresIntegrationTest {
     private HttpResponse<String> create(String serial, String traceparent) throws Exception {
         int port = environment.getRequiredProperty("local.server.port", Integer.class);
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/pricing"))
+                .header("Authorization", "Bearer " + com.rentflow.support.SignedJwtFixture.SHARED.staff())
                 .timeout(Duration.ofSeconds(5))
                 .header("Content-Type", "application/json")
                 .header("baggage", "private=synthetic-baggage-value")
@@ -309,6 +310,7 @@ class InventoryObservabilityIT extends PostgresIntegrationTest {
         try (HttpClient client = HttpClient.newHttpClient()) {
             return client.send(
                     HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                            .header("Authorization", "Bearer " + com.rentflow.support.SignedJwtFixture.SHARED.staff())
                             .GET()
                             .build(),
                     HttpResponse.BodyHandlers.ofString());

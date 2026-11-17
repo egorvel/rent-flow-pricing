@@ -62,7 +62,12 @@ class RestInventoryServiceTest {
                 .build();
         RetryRegistry retryRegistry = RetryRegistry.of(retryConfig);
         circuitBreaker = circuitBreakerRegistry.circuitBreaker("inventory");
-        service = new RestInventoryService(inventoryClient, circuitBreakerRegistry, retryRegistry, observations);
+        service = new RestInventoryService(
+                inventoryClient,
+                circuitBreakerRegistry,
+                retryRegistry,
+                observations,
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
     @Test
