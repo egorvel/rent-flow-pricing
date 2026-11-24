@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
@@ -127,7 +128,16 @@ public class InventoryHttpClientConfig {
         oauth.setClientRegistrationIdResolver(_ -> "inventory");
         oauth.setPrincipalResolver(new RequestAttributePrincipalResolver());
         return groups -> groups.filterByName("inventory")
-                .forEachClient((_, builder) -> builder.defaultRequest(request ->
+                .forEachClient((_, builder) -> builder.defaultStatusHandler(
+                                HttpStatusCode::is5xxServerError, (_, response) -> {
+                                    throw org.springframework.web.client.HttpServerErrorException.create(
+                                            response.getStatusCode(),
+                                            "Inventory dependency error",
+                                            HttpHeaders.EMPTY,
+                                            new byte[0],
+                                            java.nio.charset.StandardCharsets.UTF_8);
+                                })
+                        .defaultRequest(request ->
                                 request.attributes(RequestAttributePrincipalResolver.principal("pricing-service")))
                         .requestInterceptor((request, body, execution) -> {
                             org.springframework.http.client.ClientHttpResponse response =
