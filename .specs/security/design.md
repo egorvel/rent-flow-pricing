@@ -1,16 +1,18 @@
 # Pricing HTTP security design
 
-Status: Pricing implemented and locally verified on 2026-11-16; external Common C1 pending.
-See [implementation acceptance](implementation-acceptance.md).
+Status: Pricing implemented; Common Pricing C1 passed on 2026-11-17 and combined acceptance
+passed on 2026-11-24. Reviewed on 2026-11-25; remaining operational gaps are listed in §10.
+See [verification evidence](tasks.md#verification-evidence).
 
 ## 1. Scope, baseline and architecture
 
-This implements `requirements.md` under the [global plan](../../../SECURITY_PLAN.md) and
+This implements `requirements.md` using the
 [Common contract](../../../rent-flow-common/SECURITY_SPEC.md), following the current
 [Inventory design](../../../rent-flow-inventory/.specs/security/design.md) and its config,
 converter, method-policy and documentation patterns. The original planning request created these
-specifications; the user authorized Pricing implementation on 2026-11-16. Common provider-policy
-changes remain a separate C1 request.
+specifications; the user authorized Pricing implementation on 2026-11-16. Common completed
+its separately requested provider-policy work; this review consolidates the existing contract
+and evidence without changing runtime behavior.
 
 Baseline: Java 25, Spring Boot 4.1.0, Springdoc 3.0.3 and Resilience4j 2.4.0. The locally cached
 Boot 4.1.0 BOM manages Spring Security 7.1.0. Retain Boot-managed versions and existing HTTP
@@ -53,7 +55,7 @@ and get the bare Bearer challenge. An ignored query parameter never selects anot
 | JOSE typ | Required nonblank JWT, ignoring case; reject absent/blank/at+jwt/other types |
 | Payload typ | Exactly Bearer; reject ID/refresh token shapes |
 | iss | Exact configured environment issuer, nonblank string |
-| aud | Nonempty string or array of nonempty strings containing pricing-api |
+| aud | Nonblank string or nonempty array of nonblank strings containing pricing-api |
 | sub | Required nonblank decoded string; accept Nimbus's numeric-to-string normalization, including numeric 42 becoming "42" |
 | azp | Required nonblank string; only approved client values authorize business access |
 | iat and exp | Required numeric timestamps, exp later than iat; iat no later than now + 30s |
@@ -220,9 +222,21 @@ credentials to a global RestClient.Builder, JWKS client, token HTTP client or ar
 | Token HTTP limits | 2s connect, 2s read, no redirects and no application retries |
 | Inventory HTTP limits | Existing 500ms connect, 1500ms read, with redirects disabled |
 
-Explicitly set both the interceptor registration resolver and principal resolver to the fixed
-values. Never use the interceptor's default current-user principal resolver. Reuse supported
-authorized-client storage, expiry renewal and error hooks; no custom token cache, JWT issuance,
+Let Boot create ClientRegistrationRepository from the standard YAML and config-tree properties
+and supply its default InMemoryOAuth2AuthorizedClientService. InventoryClientConfigurationValidator
+checks the resolved registration and destination at startup; it does not rebuild the registration
+or repeat inbound JWKS validation. Keep the application-scoped manager so lookup also works
+outside servlet requests; configure its client-credentials provider with the injected UTC Clock
+and 30s renewal skew. Delegate standard token-response conversion to Spring, then require bearer
+token type and a positive numeric expires_in before caching the result.
+
+Set the interceptor's registration to inventory. Set default Inventory request attributes with
+RequestAttributePrincipalResolver.principal("pricing-service") and resolve them with
+RequestAttributePrincipalResolver; the storage key remains (inventory, pricing-service), without
+a password-authentication object or dependency on the incoming user. Configure resource transport
+through spring.http.serviceclient.inventory in application.yaml (500ms connect, 1500ms read,
+redirects: dont-follow); leave Boot's request factory intact. Token transport has its own 2s limits.
+Reuse supported authorized-client storage, expiry renewal and error hooks; no custom token cache, JWT issuance,
 refresh-token flow or scheduling thread. Sequential requests from distinct users and a background
 lookup reuse one unexpired authorized client. Concurrent cache misses may acquire more than one
 token; distributed locking and a single-acquisition guarantee are not required.
@@ -241,20 +255,26 @@ No caller-controlled absolute URL or arbitrary host parameter is introduced.
 
 Use standard Spring configuration names for resource-server issuer/JWKS and registration
 `inventory`. Local documentation supplies nonsecret URL/client values but no fallback secret.
-Use Spring config-tree file delivery: mount Common's existing ignored
-`.secrets/security/pricing-service-client-secret` read-only as
-`/run/secrets/spring.security.oauth2.client.registration.inventory.client-secret` and import
-`optional:configtree:/run/secrets/`. The optional directory permits equivalent IDE file delivery;
-the required property still fails startup if absent. An IDE run can import a user-owned 0700
-config-tree directory containing that 0600 property file. Never put values into argv, committed
-YAML, shell history, image layers, diagnostic configuration dumps or test reports.
+Use Spring config-tree file delivery. Common retains the host-owned mode-0600 source
+`.secrets/security/pricing-service-client-secret` and prepares a separate UID-10001 mode-0400
+`.secrets/security/runtime/pricing-recipient-secret` for containers. Bootstrap delivers this copy;
+existing setups use `./scripts/local-keycloak.sh recipients apply`. Never add ACL/group access to
+the original source. Mount only Pricing's recipient copy read-only as
+`/run/secrets/spring.security.oauth2.client.registration.inventory.client-secret`; the base import
+is `optional:configtree:/run/secrets/`. These paths assume Common's default security state directory.
 
-The service-local Compose implementation accepts an explicit secret-file source path and required
-nonsecret issuer/JWKS/token settings; it does not provision a realm, copy a secret into source
-control or acquire tokens at startup. Smoke supplies its own temporary credential/config files.
-Common later mounts only Pricing's recipient secret into Pricing through its scoped handoff.
-Rotation follows Common's explicit client rotation and recipient restart procedure; already
-issued tokens remain valid until expiry. No credential hot reload is promised.
+For IDEA/host runs, the local profile additionally imports `optional:configtree:./.secrets/ide/`,
+relative to the working directory. Use a user-owned 0700 directory containing a 0600 property file
+or a symlink to Common's original protected source. The required secret still fails startup if
+absent. Never put values into argv, committed YAML, shell history, image layers, diagnostic
+configuration dumps or test reports.
+
+Service-local Compose accepts PRICING_CLIENT_SECRET_FILE pointing to the container recipient
+copy and explicit nonsecret issuer/JWKS/token settings. Common Compose already wires its own
+recipient path and canonical URLs. Neither acquires tokens at startup. Smoke supplies temporary
+credential/config files. Common's explicit rotate-client pricing-service procedure refreshes
+only the affected recipient; force-recreate Pricing to load it. Already issued tokens remain
+valid until expiry. No credential hot reload is promised.
 
 ## 6. Outbound failures and resilience
 
@@ -412,7 +432,7 @@ issuer. Common already registers exactly http://localhost:8081/swagger-ui/oauth2
 and web origin http://localhost:8081. Host/container URLs use the same canonical issuer; a port
 or origin change requires an explicit Common registration update. No wildcard callbacks.
 
-README implementation work will explain the matrix, local profile, host mapping for
+README explains the matrix, local profile, host mapping for
 auth.rentflow.test, config-tree/Compose/IDE file delivery, the five-minute-plus-skew revocation
 window, safe rotation/restart and the 502/503/401 distinctions. Examples must read credentials
 from protected files or memory and never print usable tokens/secrets or put them in command args.
@@ -461,35 +481,56 @@ flags; use mvn spotless:apply and rerun the full lifecycle if formatting fails. 
 changes also require the basic container smoke success. Markdown planning verification is
 recorded separately and proves no future security behavior by itself.
 
-Common's external task C1 in `tasks.md` requires a separate Common-scoped implementation request:
+Common's external task C1 in `tasks.md` is complete. Its
+[Pricing handoff](../../../rent-flow-common/SECURITY_SPEC.md#16-pricing-implementation-handoff-c1--2026-11-17)
+records actual Keycloak PKCE and Pricing/Inventory image verification on 2026-11-17:
 
-- Add pricing:read/list/manage to pricing-api. Compose CUSTOMER read/list and STAFF read/list/manage
-  explicitly. Constrain pricing-access to these human roles for pricing-swagger and optional
-  rentflow-pkce-check use; requesting a scope must not grant roles the user lacks.
-- Keep pricing-service's audience exactly inventory-api and permission exactly inventory:read;
-  no Pricing audience, human roles, listing, write, history or Reservation capability. Mount its
-  existing recipient secret only into Pricing. Preserve subjects, signing keys and secret values
-  on policy update and verify no-op reapplication.
-- Use real browser Code + PKCE for both approved clients and real Client Credentials from the
-  actual Pricing image. Verify CUSTOMER reads/write denial, STAFF create/read/replace/delete,
-  both cache reads and token reuse/renewal; assert Inventory sees Pricing's machine identity,
-  and wrong audience/insufficient downstream role/credential outage leave pricing unchanged.
-  Use safe test overrides for negative cases; inspect both PostgreSQL and cache outcomes.
-- Restore Pricing-to-Inventory workflows; retain explicitly pending Reservation application
-  workflows until Phase 4. Do not broaden Inventory's caller allowlist or weaken enforcement.
-  If changing Common Compose, satisfy its full required combined smoke gate; if incomplete
-  Reservation prevents that gate, defer base Compose edits and use private test overrides for
-  scoped Pricing acceptance. Scoped success is not Combined container smoke verification passed.
+- Exactly pricing:read/list/manage, explicit CUSTOMER read/list and STAFF read/list/manage,
+  constrained pricing-access scope mappings and preserved identities/keys/credentials on apply.
+- pricing-service remains exactly inventory-api/inventory:read, with only its own read-only
+  config-tree credential and no relayed human bearer or X-User headers.
+- Customer four-read/write-denial, staff CRUD, cached reads and reduced-permission warm-cache
+  denials; cross-human machine token reuse and renewal at 30s skew.
+- Wrong-audience Inventory 401 fails once/evicts/recovers on the next lookup; missing-role 403
+  retains the token; invalid credentials give safe 502 and provider outage on renewal gives
+  safe 503. Denied calls preserve PostgreSQL/Redis state and local reads/readiness remain usable.
 
-Rollout is coordinated: provider human role grants must exist before users can pass the new
-Pricing policy; Pricing's dedicated credential and exact URLs must be injected before startup.
-Local tests/smoke can complete before Common C1 using isolated fixtures. Common deployment
-acceptance depends on C1. No schema cutover is needed, but do not mix secured and unsecured
-instances behind an exposed endpoint. Drain/replace old instances in the agreed local sequence;
-a future availability-sensitive deployment needs its own coordinated release design. No retries
-of uncertain creates and no temporary anonymous bypasses. Record actual dated implementation,
-container and external provider results separately; Phase 5 operational integration and Phase 7
-production hardening remain pending.
+That run was Pricing-scoped; it did not claim combined acceptance. Common's later
+[Reservation handoff and combined acceptance](../../../rent-flow-common/SECURITY_SPEC.md#17-reservation-implementation-handoff-c1--2026-11-24)
+records the successful complete combined smoke on 2026-11-24, including Reservation workflows,
+Pricing cache, authenticated observability, recovery and retained-volume recreation. Common base
+Compose now supplies canonical URLs and per-caller recipient mounts. These are dated Common
+execution records reviewed against source; this documentation review does not rerun those suites.
+
+**Review findings and remaining scope (2026-11-25).** Declarative Pricing roles/composites,
+constrained PKCE scopes, machine grants, recipient preparation/mounts and real-provider assertions
+match this contract. Common Compose still has a pre-existing Pricing-to-Inventory
+`depends_on: condition: service_healthy` (present since 2026-09-15). It can block Compose from
+starting Pricing while Inventory is unhealthy, although Pricing itself starts and serves local
+operations without Inventory. Remove that orchestration dependency in a separate Common runtime
+fix and pass Common's required full combined smoke. The service-local Compose has only the
+database startup dependency. The availability intent in AC5.2 is unchanged; the inherited Common
+dependency is an outstanding deployment limitation, not a new security regression.
+
+The old evidence also named a signed numeric-subject acceptance test that is absent from the
+current checkout. PricingJwtValidatorTest accepts decoded subject "42", but does not exercise
+raw `sub: 42` through Nimbus and HTTP. Restore that focused signed-token regression to satisfy
+T1's DoD; the accepted normalization policy in §2 remains unchanged. The passing current Maven
+suite must not be presented as proof of that missing assertion.
+
+Broader signing-key operational rotation and production hardening remain separate gates.
+Reservation's existing-data V6 cutover remains separately managed in its own contract; successful
+fresh-storage combined acceptance does not establish that migration's deployed-data safety.
+
+Rollout remains coordinated: provision provider human grants before users use the policy and
+inject Pricing's own credential and exact URLs before startup. No schema cutover is needed for
+Pricing. Drain/replace old unsecured instances; do not serve a mixed secured/unsecured fleet.
+An availability-sensitive deployment needs its own release design. Reconcile existing pricing
+before retrying an uncertain create; there is no automatic replay or anonymous bypass. Rotate
+through Common and recreate only Pricing to reload its credential. Issued JWTs retain their
+remaining lifetime plus up to 30s skew; no immediate revocation or hot reload is claimed.
+Dated local, provider, combined and specification results are kept separately in
+[tasks.md](tasks.md#verification-evidence).
 
 Technical references checked on 2026-11-14: [Spring authorized-client integration](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/authorized-clients.html),
 [application-scoped client manager](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/core.html),

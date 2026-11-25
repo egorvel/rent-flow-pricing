@@ -1,10 +1,12 @@
 # Pricing HTTP security requirements
 
-Status: Decisions agreed on 2026-11-14; Pricing implemented and locally verified on 2026-11-16.
+Status: Pricing implemented; Common's Pricing C1 passed on 2026-11-17 and combined acceptance
+passed on 2026-11-24. Pricing verification and Common review refreshed on 2026-11-25.
+See `tasks.md` Verification evidence and `design.md` §10 for scope and remaining operational gaps.
 
 ## Context
 
-Pricing is Phase 3 of the [RentFlow security plan](../../../SECURITY_PLAN.md).
+Pricing secures its own API and authenticates its Inventory calls.
 [Common's security contract](../../../rent-flow-common/SECURITY_SPEC.md) owns Keycloak,
 issuer/audience definitions, identities and provider interoperability. Inventory already enforces
 its [security policy](../../../rent-flow-inventory/.specs/security/design.md), including
@@ -149,15 +151,15 @@ As a maintainer, I want repeatable local evidence and an explicit Common handoff
 - **AC7.3 — Event-driven.** When Common implements the Pricing handoff, its isolated provider
   suite shall verify the agreed human grants, real PKCE calls, Pricing-to-Inventory Client
   Credentials flow and denied-write state preservation without broadening machine privileges.
-- **AC7.4 — Ubiquitous.** The Pricing acceptance record shall distinguish specification review,
-  Pricing implementation acceptance and external Common evidence, and shall keep Reservation
-  workflows and later integrated/production gates explicitly pending until their own completion.
+- **AC7.4 — Ubiquitous.** The Pricing specifications shall distinguish specification review,
+  Pricing implementation acceptance and external Common evidence, and shall record the dated
+  completion or remaining scope of Reservation workflows and integrated/production gates.
 
 ## Out of scope
 
-- Common realm updates, sibling-repository changes and running developer/production environment
-  changes; C1 requires its own Common-scoped request. Pricing implementation was authorized on
-  2026-11-16 after the original planning-only request.
+- Common runtime/policy and running developer/production environment changes. Common completed
+  its separately requested C1; this review updates documentation and references only. Pricing
+  implementation was authorized on 2026-11-16 after the original planning-only request.
 - New quote/calculation endpoints, customer-specific prices, customer mapping or ownership storage,
   idempotency ledgers, inbound machine callers and future Order registrations.
 - User-token forwarding, token exchange, trusted `X-User-*` headers, a browser frontend/BFF,

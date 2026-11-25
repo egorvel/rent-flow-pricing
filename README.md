@@ -488,11 +488,12 @@ imply read/list. Unknown routes, HEAD/OPTIONS and accidental machine overgrants 
 Authorization runs before body validation and cache access, including warm-cache service calls.
 Shared cache keys, Redis fallback and eviction after successful commit remain intact.
 
-Common owns provider provisioning. Its Pricing human-role handoff (C1) must be applied before
-real users can use these permissions; empty-role tokens receive 403. See the scoped checklist
-in [.specs/security/design.md](.specs/security/design.md) and the
-[acceptance/cutover record](.specs/security/implementation-acceptance.md). Pricing never adds
-human grants to its machine client or forwards a customer's bearer token downstream.
+Common owns provider provisioning and completed Pricing's real-provider C1 on 2026-11-17,
+followed by combined acceptance on 2026-11-24. See the
+[shared contract](../rent-flow-common/SECURITY_SPEC.md),
+[verification evidence](.specs/security/tasks.md#verification-evidence) and
+[rollout and remaining gaps](.specs/security/design.md#10-verification-common-handoff-and-rollout).
+Pricing never adds human grants to its machine client or forwards a customer's bearer downstream.
 
 For local execution add `127.0.0.1 auth.rentflow.test` to the host's name resolution as prescribed
 by Common. Use these nonsecret endpoint settings for Compose:
@@ -501,18 +502,27 @@ by Common. Use these nonsecret endpoint settings for Compose:
 export PRICING_ISSUER_URI=http://auth.rentflow.test:8180/realms/rentflow-local
 export PRICING_JWKS_URI="$PRICING_ISSUER_URI/protocol/openid-connect/certs"
 export PRICING_TOKEN_URI="$PRICING_ISSUER_URI/protocol/openid-connect/token"
-export PRICING_CLIENT_SECRET_FILE=/path/to/rent-flow-common/.secrets/security/pricing-service-client-secret
+export PRICING_CLIENT_SECRET_FILE=/path/to/rent-flow-common/.secrets/security/runtime/pricing-recipient-secret
 ```
 
-Only Pricing receives that existing secret. Compose mounts it at the standard Spring config-tree
-property filename; there is no default secret. Ensure the file's named ACL permits UID 10001 to
-read it (`setfacl --modify user:10001:r "$PRICING_CLIENT_SECRET_FILE"`) while other host users
-cannot access it; do not make it world-readable. Mounting a mode-0600 host-owned file alone does
-not grant the container's UID read permission. Never print secret-bearing Compose/config dumps.
+These variables configure this repository's Compose stack. Common Compose already supplies
+its canonical URLs and recipient mount. Common bootstrap prepares the container recipient copy;
+for an existing setup, run from Common's root:
+
+```bash
+./scripts/local-keycloak.sh recipients apply
+```
+
+The example path assumes Common's default security state directory. The recipient copy belongs
+to container UID 10001, mode 0400, and only Pricing receives it through a read-only config-tree
+mount. The original `pricing-service-client-secret` remains host-owned mode 0600; do not add
+ACL/group permissions to that source. There is no default secret. Never print secret-bearing
+Compose/config dumps. See [Common's setup guide](../rent-flow-common/README.md) for bootstrap,
+custom security state directories and delivery.
 
 For an IDE or host process, create a user-owned 0700 `.secrets/ide/` directory containing a 0600 file
 named `spring.security.oauth2.client.registration.inventory.client-secret`, delivered through the
-approved secret workflow (a symlink to your existing protected recipient file also works). The
+approved secret workflow (a symlink to Common's host-owned mode-0600 source also works). The
 local profile automatically imports this directory relative to the process working directory;
 use the Pricing repository root as the IDEA runner's working directory. Set:
 
@@ -555,9 +565,11 @@ identity keys/tokens fail closed rather than producing fallback authorization.
 
 Provider access tokens last 300 seconds. Logout, role removal or account disabling can leave an
 issued JWT valid for its remaining lifetime plus 30s skew. Rotation uses Common's explicit
-`rotate-client pricing-service` operation and a Pricing recipient restart; existing access
-tokens keep their expiry. Missing/invalid required configuration fails startup, but valid
-configuration allows startup while Keycloak is unreachable. Keycloak, Inventory and Redis are
+`./scripts/local-keycloak.sh rotate-client pricing-service` operation from Common's root;
+it refreshes Pricing's recipient copy. Force-recreate only Pricing to load the replacement
+file (or restart its IDEA process for a host run); existing access tokens keep their expiry.
+Missing/invalid required configuration fails startup, but valid configuration allows startup
+while Keycloak is unreachable. Keycloak, Inventory and Redis are
 not readiness dependencies. Credentials and raw provider errors are excluded from ordinary
 logs/traces; security counters add only bounded reason/surface or reason/dependency labels to
 the existing standard service/environment labels. These diagnostics are not a durable audit log.
