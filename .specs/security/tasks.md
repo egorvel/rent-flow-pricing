@@ -2,6 +2,7 @@
 
 Status: Pricing T1–T3 implemented; Common C1 passed on 2026-11-17 and combined acceptance
 passed on 2026-11-24. Pricing verification and Common review refreshed on 2026-11-25.
+Redis ACL handoff T4 implemented and verified on 2026-11-30; acceptance is recorded below.
 See [verification evidence](#verification-evidence) and [rollout/gaps](design.md#10-verification-common-handoff-and-rollout).
 
 The user approved six policy decisions before these files were written and numeric subject
@@ -25,7 +26,7 @@ fresh container or provider executions.
 **Commit:** feat: secure pricing operations and authenticate inventory lookups
 
 **Depends on:** This agreed specification and a Pricing-scoped implementation request.
-Common's implemented machine contract is available; isolated tests do not depend on future C1.
+Common's implemented machine contract is available; isolated tests do not require Common C1.
 
 **Refs.** `requirements.md` AC1.1, AC1.2, AC1.3, AC1.4, AC2.1, AC2.2, AC2.3, AC2.4,
 AC3.1, AC3.2, AC3.3, AC3.4, AC4.1, AC4.2, AC4.3, AC4.4, AC4.5, AC5.1, AC5.2, AC5.3,
@@ -131,7 +132,7 @@ of adding Compose service fixtures. No migrations or sibling-repository edits.
   runtime policy generated from documentation is introduced. Public docs never enable API access.
 - README covers exact Common callback/origin, host mapping, file-based credential setup for
   Compose/IDE, no default secret, matrix, cache authorization/availability, 401/403 versus outbound
-  502/503, rotation/restart and the remaining-lifetime-plus-skew revocation window. Examples
+  502/503 and rotation/restart, linking detailed contracts such as the revocation window. Examples
   keep credentials out of source/argv/history and do not weaken grant types or Inventory policy.
 - Full mvn -B -ntp clean verify reports BUILD SUCCESS. Local-profile/runtime additions are
   exercised by the isolated tests and the basic container smoke reports Container smoke
@@ -227,8 +228,8 @@ changes in Common remain outside this documentation review.
 **Pricing execution.** Initial implementation passed the full lifecycle on 2026-11-16
 (109 unit / 144 integration tests). After the final client/configuration refinements,
 `mvn -B -ntp clean verify` passed on 2026-11-17 at 23:13:22 Europe/Warsaw (Java 25.0.2,
-111 unit / 150 integration tests, zero failures/errors/skips, Spotless passed). The latest
-execution during this documentation review passed on **2026-11-25 at 14:31:52 Europe/Warsaw**:
+111 unit / 150 integration tests, zero failures/errors/skips, Spotless passed). The
+2026-11-25 documentation review execution passed on **2026-11-25 at 14:31:52 Europe/Warsaw**:
 **BUILD SUCCESS**, **111 unit tests + 150 integration tests = 261**, zero failures/errors/skips,
 Spotless passed. The suite uses ephemeral signing/JWKS/token fixtures and isolated PostgreSQL/Redis,
 not a developer Common realm.
@@ -244,8 +245,8 @@ expiry checks, YAML resource transport, request-attribute principal and optional
 were subsequently verified by the final passing lifecycle. Their runtime contract lives in
 `design.md` §2/§5; earlier failed runs do not represent a current acceptance failure.
 
-**Pricing container execution.** The last runtime/configuration change passed the basic smoke
-on 2026-11-17 with POSTGRES_PORT=0, REDIS_PORT=0 and PRICING_PORT=0 after an occupied host Redis
+**Pricing container execution before the Redis amendment.** The runtime/configuration change
+passed the basic smoke on 2026-11-17 with POSTGRES_PORT=0, REDIS_PORT=0 and PRICING_PORT=0 after an occupied host Redis
 port prevented the first attempt. It reported **Container smoke verification passed**, exited 0
 and left no resources in either smoke project. Only Pricing/PostgreSQL/Redis ran as application
 services, with a host signing fixture and Pricing UID 10001. The earlier intentional
@@ -283,3 +284,71 @@ remain separately managed. No policy, runtime, secret value or running realm was
 [eval-reports](eval-reports/). Their PASS counts describe the specifications, separately from
 Maven/container/provider executions. Historical verdicts retain their original scope and dates;
 current execution and external completion status are recorded here.
+
+## T4 — Adopt Common's authenticated Redis cache
+
+**Status:** Implemented and verified on 2026-11-30; full Maven and isolated container gates passed.
+
+**Commit:** feat: authenticate pricing cache with Common Redis ACL
+
+**Depends on:** T1–T3 and Common's completed Redis ACL/recipient provisioning (2026-11-30).
+No live Common policy or credential change is included.
+
+**Refs.** `requirements.md` AC3.1, AC3.2, AC5.2, AC8.1, AC8.2, AC8.3, AC8.4, AC8.5, AC8.6;
+`design.md` §4, §8, §11.
+
+**DoD.**
+
+- Startup tests reject missing/blank/non-file credentials, wrong identity, credential overrides
+  and Redis URLs with fixed errors and no secret output; valid private files start without Redis.
+- Existing real Redis integration fixtures use the restricted ACL. Single and batch reads prove
+  actual cache hits/repository avoidance, TTL and successful-commit eviction. Fixture admin
+  inspection remains separate; anonymous/default/wrong-password and forbidden command/key tests
+  fail without adding privileges to pricing-cache.
+- Authentication/ACL failures preserve fallback, readiness and mutation responses while increasing
+  error counters. Tests inspect sanitized logs for credential markers and recover actual cache
+  use after reconnect; existing HTTP authorization-before-cache tests remain green.
+- Standalone Compose mounts separate Common ACL/monitor/app recipients, uses authenticated Redis
+  health and retains database-only application startup. The isolated smoke generates private
+  credentials/ACL, verifies UID 10001 delivery and cleans up on success/failure.
+- README contains concise host/container file setup. The two IDE symlinks resolve to Common's
+  existing private files, the OAuth symlink is preserved and no actual credential is copied,
+  printed, committed or rotated. No TLS configuration is introduced.
+- `mvn -B -ntp clean verify` reports BUILD SUCCESS without skips; the basic container smoke reports
+  Container smoke verification passed. Record dated results here and run spec self-evaluation.
+
+| ACs | Design | Regression-sensitive evidence |
+| --- | --- | --- |
+| AC8.1 | §11 | T4 invalid file/configuration and safe startup tests |
+| AC8.2 | §4, §11 | T4 restricted GET/MGET hits, TTL, eviction and independent admin inspection |
+| AC8.3 | §11 | T4 auth/ACL fault fallback, counters and credential-marker diagnostics |
+| AC8.4 | §8, §11 | T4 cold startup/readiness and reconnect recovery |
+| AC8.5 | §11 | T4 recipient mounts, authenticated health, IDE links and isolated smoke |
+| AC8.6 | §11 | T4 full unskipped Maven and container acceptance |
+
+### T4 verification — 2026-11-30
+
+`mvn -B -ntp clean verify` reported **BUILD SUCCESS** at **22:51:49 Europe/Warsaw** on Java
+25.0.2: **115 unit tests + 155 integration tests = 270**, zero failures/errors/skips; Spotless
+passed. Existing cache/security/observability suites now use the exact restricted application
+ACL with separate test-only admin inspection. RedisAclIT additionally passed anonymous/default/
+wrong-password and command/key denials, authentication/ACL fault fallback with unchanged
+readiness/write responses, and real Redis stop/start recovery without resetting Pricing's
+connection factory. Cache hits and repository avoidance prove recovery instead of a fallback 200.
+
+The IDE username/password symlinks were created and checked against Common's Compose-selected
+infrastructure directory; both targets remain private mode-0600 files. The existing OAuth link
+was preserved. Metadata checks read no source credential contents, and no Common policy/runtime
+or source credential was modified. Initial fixture failures were corrected by separating admin
+cleanup, supplying credentials to restarted contexts, isolating non-Redis tests from localhost,
+and preserving the restart test's endpoint; assertions and application ACL privileges were retained.
+
+The basic container smoke ran with Java 25 and random PostgreSQL/Redis/Pricing ports and reported
+**Container smoke verification passed**, exiting 0. Redis's monitor-authenticated health check,
+Pricing's three read-only config-tree credential mounts, UID 10001, signed read/denial/probe
+checks and private management assertions passed. Docker label read-back found no remaining
+containers, volumes or networks for `rentflow-pricing-smoke-469877`. This used only disposable
+fixture credentials and changed no developer infrastructure. Shell syntax, Markdown links,
+Common ACL/fixture command parity and `git diff --check` passed.
+
+The 2026-11-30 spec review for the Redis amendment recorded **9 PASS / 0 WEAK / 0 FAIL**.

@@ -45,6 +45,7 @@ import com.rentflow.service.InventoryGateway;
 import com.rentflow.service.PricingCacheService;
 import com.rentflow.support.EcsLogCapture;
 import com.rentflow.support.PostgresIntegrationTest;
+import com.rentflow.support.RedisAclFixture;
 import com.rentflow.support.SignedJwtFixture;
 import com.sun.net.httpserver.HttpServer;
 
@@ -71,7 +72,7 @@ class InventoryOAuthIT extends PostgresIntegrationTest {
     private static final String MARKER = "synthetic-provider-secret-body-marker";
 
     @Container
-    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8.10.2-alpine").withExposedPorts(6379);
+    static final GenericContainer<?> REDIS = RedisAclFixture.container();
 
     @Autowired
     Environment environment;
@@ -116,7 +117,7 @@ class InventoryOAuthIT extends PostgresIntegrationTest {
     void reset() {
         when(clock.instant()).thenReturn(Instant.now());
         repository.deleteAllInBatch();
-        caches.getCache(PricingCacheService.CACHE_NAME).clear();
+        RedisAclFixture.clear(REDIS);
         clients.removeAuthorizedClient("inventory", "pricing-service");
         breakers.circuitBreaker("inventory").reset();
         RESPONSES.clear();

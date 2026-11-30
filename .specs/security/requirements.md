@@ -2,7 +2,8 @@
 
 Status: Pricing implemented; Common's Pricing C1 passed on 2026-11-17 and combined acceptance
 passed on 2026-11-24. Pricing verification and Common review refreshed on 2026-11-25.
-See `tasks.md` Verification evidence and `design.md` §10 for scope and remaining operational gaps.
+Redis ACL handoff implemented and verified on 2026-11-30; see US8, `design.md` §11 and `tasks.md` T4.
+See `tasks.md` Verification evidence and `design.md` §10 for the earlier HTTP review and remaining gaps.
 
 ## Context
 
@@ -155,17 +156,43 @@ As a maintainer, I want repeatable local evidence and an explicit Common handoff
   Pricing implementation acceptance and external Common evidence, and shall record the dated
   completion or remaining scope of Reservation workflows and integrated/production gates.
 
+### US8 — Authenticate the optional Redis cache
+
+As an operator, I want Pricing to use Common's restricted Redis identity without changing cache availability.
+
+- **AC8.1 — Ubiquitous.** The Pricing service shall require nonblank file-backed Redis username
+  and password, accept only the pricing-cache identity and reject credential overrides or Redis
+  URLs that bypass that configuration, without exposing credential values in startup errors.
+- **AC8.2 — Ubiquitous.** The Pricing service shall perform single/batch cache operations using
+  Common's pricing-cache command/key allowlist, without requiring administrative credentials,
+  key enumeration, scripting or broader permissions; existing TTL and mutation eviction behavior
+  shall remain unchanged.
+- **AC8.3 — Unwanted.** If Redis authentication, authorization or connectivity fails, then the
+  Pricing service shall preserve PostgreSQL fallback and existing mutation behavior, increment
+  cache error counters and emit sanitized diagnostics without credential-bearing exception text.
+- **AC8.4 — Event-driven.** When valid file-backed credentials are configured but Redis is
+  unreachable, the Pricing service shall start and retain database-only readiness, and recover
+  cache use after Redis becomes available without restarting Pricing.
+- **AC8.5 — Ubiquitous.** The Pricing standalone Compose stack shall disable unauthenticated Redis,
+  mount Common's prepared ACL/health/client files for their own recipients and use authenticated
+  health checks; IDE delivery shall add only Redis username/password symlinks beside the existing
+  OAuth symlink, without modifying original credentials or the running Common stack.
+- **AC8.6 — Event-driven.** When the Redis handoff is implemented, the Pricing verification suite
+  shall prove actual restricted single/batch hits, ACL denials, fallback and recovery using
+  isolated authenticated Redis fixtures, and the full Maven lifecycle and basic container smoke
+  shall pass without developer credentials.
+
 ## Out of scope
 
 - Common runtime/policy and running developer/production environment changes. Common completed
-  its separately requested C1; this review updates documentation and references only. Pricing
-  implementation was authorized on 2026-11-16 after the original planning-only request.
+  its separately requested HTTP C1 and Redis ACL provisioning. The 2026-11-30 request authorizes
+  Pricing's Redis handoff and local IDE symlinks; Common runtime/policy changes remain separate.
 - New quote/calculation endpoints, customer-specific prices, customer mapping or ownership storage,
   idempotency ledgers, inbound machine callers and future Order registrations.
 - User-token forwarding, token exchange, trusted `X-User-*` headers, a browser frontend/BFF,
   custom authentication filters or a shared Java security module.
-- Immediate revocation/introspection, durable business auditing, new Kafka security, database/Redis
-  hardening, production TLS/proxy/identity operations and framework upgrades.
+- Immediate revocation/introspection, durable business auditing, new Kafka security, database hardening,
+  Redis TLS and credential rotation, production TLS/proxy/identity operations and framework upgrades.
 - Reworking existing cache consistency, transaction or Inventory resilience behavior beyond the
   security boundaries explicitly described in the design.
 
@@ -191,3 +218,8 @@ The first six decisions were approved on 2026-11-14; subject normalization was a
    original JSON type. A signed token containing numeric `sub: 42` is accepted as subject
    `"42"` when all other token and authorization checks pass. See `design.md` §2 and the
    signed-token acceptance assertions in `tasks.md` T1.
+
+8. **Redis handoff.** Adopt Common's pricing-cache identity, authentication-only config-tree
+   files and ACL policy. File validation must not contact Redis; existing fallback/readiness
+   behavior remains. See `design.md` §11 and `tasks.md` T4. No Redis TLS or live policy update
+   is authorized by this Pricing request.

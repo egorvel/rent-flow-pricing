@@ -13,17 +13,20 @@ Use `./mvnw` below, or an installed Maven 3.9.x.
 
 ## Run locally
 
-Complete [Common's Keycloak setup](../rent-flow-common/README.md#local-keycloak), including the
+Complete [Common's infrastructure setup](../rent-flow-common/README.md#setup), including the
 `127.0.0.1 auth.rentflow.test` hosts entry. Start shared infrastructure:
 
 ```bash
 ../rent-flow-common/scripts/local-dev.sh start
 ```
 
-Create a user-owned mode-0700 `.secrets/ide/` directory containing a mode-0600 file named
-`spring.security.oauth2.client.registration.inventory.client-secret`. Use Common's protected
-`pricing-service-client-secret` source, or symlink to it. The local profile imports this directory
-relative to the working directory; no `SPRING_CONFIG_IMPORT` override is needed.
+Create a mode-0700 `.secrets/ide/` directory in the Pricing repository. The `local` profile loads
+the following files automatically:
+
+- `spring.security.oauth2.client.registration.inventory.client-secret` — link to Common's
+  `.secrets/security/pricing-service-client-secret`.
+- `spring.data.redis.username` and `spring.data.redis.password` — link to the matching files
+  in Common's `.secrets/infrastructure/ide/pricing/`.
 
 From this repository:
 
@@ -38,7 +41,7 @@ export INVENTORY_BASE_URL=http://localhost:8080
 ```
 
 These database values are development defaults. Match any overrides in
-[Common's infrastructure configuration](../rent-flow-common/README.md#local-development-infrastructure).
+[Common's infrastructure configuration](../rent-flow-common/README.md#setup).
 Only creation requires reachable Inventory.
 
 For IntelliJ IDEA, run `com.rentflow.PricingApplication` with Java 25, this repository as the
@@ -53,7 +56,7 @@ Stop shared infrastructure while preserving data:
 
 ## Run with Docker Compose
 
-For the complete service stack, use [Common's secured stack setup](../rent-flow-common/README.md#local-keycloak).
+For the complete service stack, use [Common's secured stack setup](../rent-flow-common/README.md#compose).
 
 This repository's [compose.yaml](compose.yaml) starts Pricing, PostgreSQL and Redis. Set these
 variables before any Compose command:
@@ -67,7 +70,11 @@ export PRICING_CLIENT_SECRET_FILE=/path/to/rent-flow-common/.secrets/security/ru
 
 Common bootstrap prepares the UID-10001 mode-0400 recipient copy. For existing setups, run
 `./scripts/local-keycloak.sh recipients apply` from Common's root. Keep the original host-owned
-mode-0600 source unchanged. Compose mounts only the recipient copy read-only under `/run/secrets/`.
+mode-0600 source unchanged. Compose mounts the recipient copy read-only under `/run/secrets/`.
+
+If the Redis files are missing, run `./scripts/local-dev.sh redis prepare` from Common's root.
+Set `INFRASTRUCTURE_STATE_DIR` before starting Pricing Compose if Common uses a directory other
+than `../rent-flow-common/.secrets/infrastructure`.
 
 Keycloak and Inventory must be reachable from the container. This Compose project does not join
 Common's network automatically; provide a network override or host-gateway mapping and set
@@ -160,7 +167,7 @@ Use Swagger for the remaining requests and schemas.
 ## Observability
 
 Prometheus metrics, ECS JSON logs and OTLP traces integrate with
-[Common's observability stack](../rent-flow-common/README.md#shared-observability).
+[Common's observability stack](../rent-flow-common/README.md#observability).
 Set `TRACING_EXPORT_ENABLED=true` and a collector endpoint reachable from the application.
 
 Scrape container metrics without publishing management:
@@ -191,6 +198,5 @@ Run the isolated container smoke test (Linux, Java 25, Docker Compose, `curl` an
 POSTGRES_PORT=0 REDIS_PORT=0 ./scripts/container-smoke-test.sh
 ```
 
-It starts Pricing/PostgreSQL/Redis with disposable signing fixtures and cleans up its own
-resources. Cross-service and real-provider checks run in Common. See the
-[security tasks](.specs/security/tasks.md#verification-evidence) for coverage and verification evidence.
+The smoke test needs no Common credentials and cleans up its containers and volumes.
+Cross-service checks run in Common.

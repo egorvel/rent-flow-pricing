@@ -59,7 +59,9 @@ source "$STATE_DIR/environment"
 set +a
 export PRICING_CLIENT_SECRET_FILE="$STATE_DIR/client-secret"
 # Permit only the production non-root UID to read the bind-mounted secret. Its parent stays 0700.
-setfacl --modify user:10001:r "$PRICING_CLIENT_SECRET_FILE"
+setfacl --modify user:10001:r "$PRICING_CLIENT_SECRET_FILE" "$STATE_DIR/spring.data.redis.username" "$STATE_DIR/spring.data.redis.password"
+setfacl --modify user:999:r "$STATE_DIR/users.acl" "$STATE_DIR/monitor.password"
+export PRICING_SMOKE_STATE_DIR="$STATE_DIR"
 
 cat >"$STATE_DIR/compose.yaml" <<'YAML'
 services:
@@ -68,6 +70,15 @@ services:
       SPRING_PROFILES_ACTIVE: test
     extra_hosts:
       - "host.docker.internal:host-gateway"
+secrets:
+  redis_users_acl:
+    file: ${PRICING_SMOKE_STATE_DIR}/users.acl
+  redis_monitor_password:
+    file: ${PRICING_SMOKE_STATE_DIR}/monitor.password
+  pricing_redis_username:
+    file: ${PRICING_SMOKE_STATE_DIR}/spring.data.redis.username
+  pricing_redis_password:
+    file: ${PRICING_SMOKE_STATE_DIR}/spring.data.redis.password
 YAML
 
 assert_http_status() {

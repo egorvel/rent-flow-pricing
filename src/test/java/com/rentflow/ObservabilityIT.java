@@ -36,6 +36,7 @@ import com.rentflow.service.InventoryGateway;
 import com.rentflow.service.PricingCacheLookupContext;
 import com.rentflow.support.EcsLogCapture;
 import com.rentflow.support.PostgresIntegrationTest;
+import com.rentflow.support.RedisAclFixture;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.Observation;
@@ -57,7 +58,7 @@ class ObservabilityIT extends PostgresIntegrationTest {
     private static final InMemorySpanExporter SPANS = InMemorySpanExporter.create();
 
     @Container
-    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8.10.2-alpine").withExposedPorts(6379);
+    static final GenericContainer<?> REDIS = RedisAclFixture.container();
 
     @DynamicPropertySource
     static void redisProperties(DynamicPropertyRegistry properties) {

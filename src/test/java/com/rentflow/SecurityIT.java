@@ -44,6 +44,7 @@ import com.rentflow.service.PricingCacheService;
 import com.rentflow.service.PricingService;
 import com.rentflow.support.EcsLogCapture;
 import com.rentflow.support.PostgresIntegrationTest;
+import com.rentflow.support.RedisAclFixture;
 import com.rentflow.support.SignedJwtFixture;
 
 import io.micrometer.core.instrument.MeterRegistry;
@@ -56,7 +57,7 @@ import static org.mockito.Mockito.*;
 @AutoConfigureMetrics
 class SecurityIT extends PostgresIntegrationTest {
     @Container
-    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8.10.2-alpine").withExposedPorts(6379);
+    static final GenericContainer<?> REDIS = RedisAclFixture.container();
 
     private static final SignedJwtFixture TOKENS = SignedJwtFixture.SHARED;
     private static final String PATH = "/api/v1/pricing";
@@ -101,7 +102,7 @@ class SecurityIT extends PostgresIntegrationTest {
     @BeforeEach
     void prepare() {
         repository.deleteAllInBatch();
-        caches.getCache(PricingCacheService.CACHE_NAME).clear();
+        RedisAclFixture.clear(REDIS);
         when(inventory.exists(anyString())).thenReturn(true);
         clearInvocations(repository, inventory, redis);
     }

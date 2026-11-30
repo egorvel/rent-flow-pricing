@@ -2,12 +2,13 @@ package com.rentflow;
 
 import java.math.BigDecimal;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
@@ -17,12 +18,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.utility.DockerImageName;
 
 import com.rentflow.model.Pricing;
 import com.rentflow.repository.PricingRepository;
 import com.rentflow.service.InventoryGateway;
 import com.rentflow.support.PostgresIntegrationTest;
+import com.rentflow.support.RedisAclFixture;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -45,8 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PricingCacheUnavailableIT extends PostgresIntegrationTest {
 
     @Container
-    static final GenericContainer<?> REDIS =
-            new GenericContainer<>(DockerImageName.parse("redis:8.10.2-alpine")).withExposedPorts(6379);
+    static final GenericContainer<?> REDIS = RedisAclFixture.container();
 
     @Autowired
     private MockMvc mockMvc;
@@ -54,7 +54,6 @@ class PricingCacheUnavailableIT extends PostgresIntegrationTest {
     @Autowired
     private PricingRepository repository;
 
-    @Autowired
     private StringRedisTemplate redisTemplate;
 
     @Autowired
@@ -72,11 +71,14 @@ class PricingCacheUnavailableIT extends PostgresIntegrationTest {
     @BeforeEach
     void clearState() {
         repository.deleteAllInBatch();
-        redisTemplate.execute((RedisCallback<Void>) connection -> {
-            connection.serverCommands().flushDb();
-            return null;
-        });
+        redisTemplate = RedisAclFixture.admin(REDIS);
+        redisTemplate.delete(redisTemplate.keys("rentflow:pricing:*"));
         when(inventoryGateway.exists(anyString())).thenReturn(true);
+    }
+
+    @AfterEach
+    void closeAdminConnection() {
+        ((LettuceConnectionFactory) redisTemplate.getConnectionFactory()).destroy();
     }
 
     @Test

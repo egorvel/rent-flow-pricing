@@ -35,6 +35,7 @@ import org.testcontainers.junit.jupiter.Container;
 import com.rentflow.repository.PricingRepository;
 import com.rentflow.support.EcsLogCapture;
 import com.rentflow.support.PostgresIntegrationTest;
+import com.rentflow.support.RedisAclFixture;
 import com.sun.net.httpserver.HttpServer;
 
 import ch.qos.logback.classic.Level;
@@ -65,7 +66,7 @@ class InventoryObservabilityIT extends PostgresIntegrationTest {
     private static final HttpServer INVENTORY = startInventory();
 
     @Container
-    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8.10.2-alpine").withExposedPorts(6379);
+    static final GenericContainer<?> REDIS = RedisAclFixture.container();
 
     @DynamicPropertySource
     static void dependencyProperties(DynamicPropertyRegistry properties) {

@@ -2,6 +2,7 @@
 
 Status: Pricing implemented; Common Pricing C1 passed on 2026-11-17 and combined acceptance
 passed on 2026-11-24. Reviewed on 2026-11-25; remaining operational gaps are listed in §10.
+The 2026-11-30 Redis ACL amendment in §11 is implemented and verified; see T4's dated acceptance.
 See [verification evidence](tasks.md#verification-evidence).
 
 ## 1. Scope, baseline and architecture
@@ -11,8 +12,8 @@ This implements `requirements.md` using the
 [Inventory design](../../../rent-flow-inventory/.specs/security/design.md) and its config,
 converter, method-policy and documentation patterns. The original planning request created these
 specifications; the user authorized Pricing implementation on 2026-11-16. Common completed
-its separately requested provider-policy work; this review consolidates the existing contract
-and evidence without changing runtime behavior.
+its separately requested provider-policy work. The 2026-11-30 request adds the Redis ACL
+handoff specified in §11; the earlier HTTP policy and evidence remain unchanged.
 
 Baseline: Java 25, Spring Boot 4.1.0, Springdoc 3.0.3 and Resilience4j 2.4.0. The locally cached
 Boot 4.1.0 BOM manages Spring Security 7.1.0. Retain Boot-managed versions and existing HTTP
@@ -432,9 +433,8 @@ issuer. Common already registers exactly http://localhost:8081/swagger-ui/oauth2
 and web origin http://localhost:8081. Host/container URLs use the same canonical issuer; a port
 or origin change requires an explicit Common registration update. No wildcard callbacks.
 
-README explains the matrix, local profile, host mapping for
-auth.rentflow.test, config-tree/Compose/IDE file delivery, the five-minute-plus-skew revocation
-window, safe rotation/restart and the 502/503/401 distinctions. Examples must read credentials
+README keeps practical local/Compose/IDE setup, host mapping, credential delivery, rotation/restart
+and response guidance concise, linking the detailed permission, cache and revocation contracts. Examples must read credentials
 from protected files or memory and never print usable tokens/secrets or put them in command args.
 
 ## 10. Verification, Common handoff and rollout
@@ -538,3 +538,55 @@ Technical references checked on 2026-11-14: [Spring authorized-client integratio
 and [method security](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html).
 These living pages currently display a newer 7.1 patch; verify APIs/ordering against the
 Boot-managed 7.1.0 artifacts during implementation, without changing the dependency version.
+
+## 11. Redis ACL handoff
+
+The [Common Redis contract](../../../rent-flow-common/SECURITY_SPEC.md#20-infrastructure-phase-2-common-preparation-and-early-redis-enforcement--2026-11-30)
+and [declarative ACL](../../../rent-flow-common/security/redis/policy.json) own provisioning.
+This amendment supersedes unauthenticated Redis delivery in earlier cache/container guidance.
+Redis remains plaintext TCP within the agreed local scope; no TLS files or trust configuration.
+
+A config-layer startup validator uses Boot's DataRedisProperties and the effective property
+sources to require pricing-cache plus a nonblank password from config-tree files. Missing/blank
+values, another identity, overriding inline/environment credentials and a Redis URL fail with a
+fixed sanitized error. No password is added to YAML or environment variables. Keep Boot's
+Lettuce factory and its existing timeouts, lazy connection and reconnect behavior; validation
+never connects to Redis. File ownership/privacy is supplied by the existing delivery tooling.
+
+For IDEA, preserve the current OAuth symlink and add spring.data.redis.username/password links
+to Common's private `.secrets/infrastructure/ide/pricing/` files. Resolve their paths without
+reading/printing values or replacing existing unrelated files. Existing local config-tree import
+loads all three files. Container delivery mounts only Common's UID-10001 runtime/pricing copies
+at `/run/secrets/spring.data.redis.username` and `/run/secrets/spring.data.redis.password`.
+
+Standalone Compose uses Common's prepared runtime/redis/users.acl and monitor.password files
+for Redis, and the runtime/pricing credential files for Pricing. INFRASTRUCTURE_STATE_DIR selects
+the prepared Common infrastructure directory (default sibling Common `.secrets/infrastructure`).
+Redis starts with --aclfile; the authenticated monitor health script sends AUTH/PING via stdin,
+never arguments/environment. No admin credential is mounted into Pricing or Redis. Preserve
+loopback Redis publication and database-only Pricing startup dependency. Do not initialize,
+rotate or apply policy to the developer's live Common stack as part of this task.
+
+The application identity has only `rentflow:pricing:*` keys and Common's explicit GET/MGET,
+expiring SET, DEL, connection setup/closure and INFO commands. Tests/maintenance use a separate
+fixture admin connection for TTL/key inspection and cleanup; production code does not scan,
+flush or run scripts. Keep the existing typed serializer, immediate cache writes and method
+security ordering. Neither an HTTP 200 nor a PostgreSQL fallback proves Redis works: tests
+must demonstrate real cache population/hits and repository avoidance for single and batch reads.
+
+Authentication/ACL errors follow the existing cache error path: counters and rate-limited WARNs,
+PostgreSQL fallback, unchanged write results and bounded staleness after failed eviction.
+Sanitize security exception messages/causes in cache diagnostics rather than exporting Redis
+responses. Preserve existing nonsecurity diagnostic behavior. Connection-level authentication
+failures must remain visible as bounded categories without echoing credentials. Existing probe
+responses hide details; Redis stays outside readiness/liveness.
+
+Extend the existing real Redis fixtures with an ephemeral ACL and private config-tree files.
+Every application context uses the restricted identity, including cold-start/unavailable cases.
+Existing cache assertions use a distinct admin connection where inspection needs extra commands;
+never broaden the application ACL to satisfy tests. Verify anonymous/default/wrong-password
+rejection, other-key/command denial, genuine GET/MGET hits, TTL, mutation eviction, auth/ACL-error
+fallback with counters/private diagnostics, and reconnect after recovery. Keep existing HTTP
+warm-cache denial assertions. The basic container smoke supplies its own ACL and file recipients,
+uses the production UID, checks authenticated Redis health and startup, and cleans up only its
+own resources. Run full `mvn -B -ntp clean verify` and the basic container smoke before acceptance.

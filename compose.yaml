@@ -21,10 +21,14 @@ services:
 
   rentflow-redis:
     image: redis:8.10.2-alpine
+    command: [redis-server, --aclfile, /run/secrets/redis_users_acl]
+    secrets: [redis_users_acl, redis_monitor_password]
+    volumes:
+      - ./docker/redis/healthcheck.sh:/security/redis-healthcheck.sh:ro
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
-      test: redis-cli ping
+      test: [CMD, sh, /security/redis-healthcheck.sh]
       interval: 2s
       timeout: 2s
       retries: 10
@@ -56,6 +60,10 @@ services:
     secrets:
       - source: pricing_oauth
         target: spring.security.oauth2.client.registration.inventory.client-secret
+      - source: pricing_redis_username
+        target: spring.data.redis.username
+      - source: pricing_redis_password
+        target: spring.data.redis.password
     depends_on:
       rentflow-postgres:
         condition: service_healthy
@@ -68,3 +76,11 @@ volumes:
 secrets:
   pricing_oauth:
     file: ${PRICING_CLIENT_SECRET_FILE:?Set PRICING_CLIENT_SECRET_FILE to a protected credential file}
+  redis_users_acl:
+    file: ${INFRASTRUCTURE_STATE_DIR:-../rent-flow-common/.secrets/infrastructure}/runtime/redis/users.acl
+  redis_monitor_password:
+    file: ${INFRASTRUCTURE_STATE_DIR:-../rent-flow-common/.secrets/infrastructure}/runtime/redis/monitor.password
+  pricing_redis_username:
+    file: ${INFRASTRUCTURE_STATE_DIR:-../rent-flow-common/.secrets/infrastructure}/runtime/pricing/spring.data.redis.username
+  pricing_redis_password:
+    file: ${INFRASTRUCTURE_STATE_DIR:-../rent-flow-common/.secrets/infrastructure}/runtime/pricing/spring.data.redis.password

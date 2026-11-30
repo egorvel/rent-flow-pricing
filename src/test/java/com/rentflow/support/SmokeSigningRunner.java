@@ -18,6 +18,7 @@ public final class SmokeSigningRunner {
                     "header = \"Authorization: Bearer "
                             + fixture.token("smoke-customer", "pricing-swagger", SignedJwtFixture.CUSTOMER) + "\"\n");
             write(directory.resolve("client-secret"), UUID.randomUUID().toString());
+            RedisAclFixture.writeFiles(directory);
             write(
                     directory.resolve("environment"),
                     "PRICING_ISSUER_URI=" + fixture.issuer() + "\nPRICING_JWKS_URI=" + fixture.jwks()

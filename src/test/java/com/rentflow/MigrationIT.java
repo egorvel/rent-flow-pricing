@@ -157,6 +157,8 @@ class MigrationIT extends PostgresIntegrationTest {
 
     private ConfigurableApplicationContext startApplication(Map<String, Object> overrides) {
         HashMap<String, Object> properties = new HashMap<>();
+        properties.put("spring.data.redis.host", "127.0.0.1");
+        properties.put("spring.data.redis.port", 1);
         properties.put("spring.datasource.url", POSTGRES.getJdbcUrl());
         properties.put("spring.datasource.username", PRICING_USERNAME);
         properties.put("spring.datasource.password", PRICING_PASSWORD);
@@ -169,6 +171,7 @@ class MigrationIT extends PostgresIntegrationTest {
 
         return new SpringApplicationBuilder(PricingApplication.class)
                 .profiles("test")
+                .initializers(new com.rentflow.support.RedisAclFixture.Initializer())
                 .properties(Map.of(
                         "spring.security.oauth2.resourceserver.jwt.issuer-uri",
                                 com.rentflow.support.SignedJwtFixture.SHARED.issuer(),

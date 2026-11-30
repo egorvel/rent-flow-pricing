@@ -27,6 +27,28 @@ import static org.mockito.Mockito.mock;
 class PricingCacheErrorHandlerTest {
 
     @Test
+    void redactsAuthenticationAndAclExceptionMessagesAndCauses() {
+        MockEnvironment environment =
+                new MockEnvironment().withProperty("spring.application.name", "rent-flow-pricing");
+        for (String code : List.of("WRONGPASS", "NOAUTH", "NOPERM")) {
+            PricingCacheErrorHandler handler =
+                    new PricingCacheErrorHandler(new SimpleMeterRegistry(), ObservationRegistry.NOOP);
+            try (EcsLogCapture logs = new EcsLogCapture(PricingCacheErrorHandler.class.getName())) {
+                RuntimeException failure = new IllegalStateException(
+                        "connection-marker", new RuntimeException(code + " secret-marker user-marker"));
+                handler.handleCacheGetError(failure, mock(Cache.class), "key-marker");
+                assertThat(logs.events()).hasSize(1);
+                JsonNode encoded = EcsLogCapture.encode(logs.events().getFirst(), environment);
+                assertThat(encoded.path("reason").asText())
+                        .isEqualTo(code.equals("NOPERM") ? "authorization" : "authentication");
+                assertThat(encoded.toString())
+                        .doesNotContain("secret-marker", "user-marker", "connection-marker", "key-marker");
+                assertThat(logs.events().getFirst().getThrowableProxy()).isNull();
+            }
+        }
+    }
+
+    @Test
     void limitsEachOperationIndependentlyAndSummarizesSuppressedErrorsAtExactlySixtySeconds() {
         SimpleMeterRegistry meters = new SimpleMeterRegistry();
         AtomicLong time = new AtomicLong();

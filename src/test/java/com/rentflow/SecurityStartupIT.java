@@ -13,6 +13,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import com.rentflow.support.PostgresIntegrationTest;
+import com.rentflow.support.RedisAclFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -20,6 +21,8 @@ class SecurityStartupIT extends PostgresIntegrationTest {
     @Test
     void startsActualListenersWithUnreachableIdentityAndInventoryWithoutAddingReadinessDependencies() throws Exception {
         Map<String, Object> properties = new HashMap<>();
+        properties.put("spring.data.redis.host", "127.0.0.1");
+        properties.put("spring.data.redis.port", 1);
         properties.put("spring.datasource.url", POSTGRES.getJdbcUrl());
         properties.put("spring.datasource.username", PRICING_USERNAME);
         properties.put("spring.datasource.password", PRICING_PASSWORD);
@@ -35,6 +38,7 @@ class SecurityStartupIT extends PostgresIntegrationTest {
         properties.put("logging.level.root", "OFF");
         try (ConfigurableApplicationContext application = new SpringApplicationBuilder(PricingApplication.class)
                         .profiles("test")
+                        .initializers(new RedisAclFixture.Initializer())
                         .properties(properties)
                         .web(WebApplicationType.SERVLET)
                         .run(
