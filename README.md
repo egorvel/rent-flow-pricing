@@ -72,7 +72,7 @@ Common bootstrap prepares the UID-10001 mode-0400 recipient copy. For existing s
 `./scripts/local-keycloak.sh recipients apply` from Common's root. Keep the original host-owned
 mode-0600 source unchanged. Compose mounts the recipient copy read-only under `/run/secrets/`.
 
-If the Redis files are missing, run `./scripts/local-dev.sh redis prepare` from Common's root.
+If the Redis files are missing, run `./scripts/local-redis.sh prepare` from Common's root.
 Set `INFRASTRUCTURE_STATE_DIR` before starting Pricing Compose if Common uses a directory other
 than `../rent-flow-common/.secrets/infrastructure`.
 
